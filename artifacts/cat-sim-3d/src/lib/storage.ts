@@ -1,88 +1,66 @@
 import type { TileEnvType } from "./rng";
 
-const TILES_KEY = "catSim3d_tiles";
-const POS_KEY   = "catSim3d_pos";
-const CAT_KEY   = "catSim3d_cat";
-const GPS_KEY   = "catSim3d_gps";
+const TILES_KEY    = "catSim3d_tiles";
+const POS_KEY      = "catSim3d_pos";
+const CAT_KEY      = "catSim3d_cat";
+const GPS_KEY      = "catSim3d_gps";
+const CURRENCY_KEY = "catSim3d_currency";
+const GEAR_KEY     = "catSim3d_gear";
+const CUSTOM_KEY   = "catSim3d_custom";
 
-export interface GpsOrigin {
-  lat: number;
-  lon: number;
-  label?: string;
+export interface GpsOrigin { lat: number; lon: number; label?: string; }
+export interface SavedTile { type: TileEnvType; visitedAt: number; }
+export interface SavedPosition { x: number; y: number; z: number; rot: number; }
+export interface CatProfile { name: string; }
+
+export interface Currency {
+  feathers: number; goldfish: number; cotton: number;
 }
 
-export function loadGpsOrigin(): GpsOrigin | null {
-  try {
-    const raw = localStorage.getItem(GPS_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+export interface GearSet {
+  helmet: boolean; glasses: boolean; necklace: boolean;
+  wristband: boolean; tunic: boolean; armor: boolean; tailband: boolean;
 }
 
-export function saveGpsOrigin(gps: GpsOrigin) {
-  localStorage.setItem(GPS_KEY, JSON.stringify(gps));
+export interface CatCustomization {
+  furColor: string;
+  attackType: "paw" | "fire" | "water" | "earth" | "wind";
 }
 
-export interface SavedTile {
-  type: TileEnvType;
-  visitedAt: number;
+function ls<T>(key: string, fallback: T): T {
+  try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : fallback; }
+  catch { return fallback; }
 }
+function ss(key: string, val: unknown) { localStorage.setItem(key, JSON.stringify(val)); }
 
-export interface SavedPosition {
-  x: number; y: number; z: number; rot: number;
-}
-
-export interface CatProfile {
-  name: string;
-}
-
-export function loadTiles(): Record<string, SavedTile> {
-  try {
-    const raw = localStorage.getItem(TILES_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
-}
+export const loadGpsOrigin    = (): GpsOrigin | null => ls(GPS_KEY, null);
+export const saveGpsOrigin    = (g: GpsOrigin)       => ss(GPS_KEY, g);
+export const loadTiles        = (): Record<string, SavedTile> => ls(TILES_KEY, {});
+export const loadPosition     = (): SavedPosition | null => ls(POS_KEY, null);
+export const savePosition     = (p: SavedPosition) => ss(POS_KEY, p);
+export const loadCat          = (): CatProfile | null => ls(CAT_KEY, null);
+export const saveCat          = (c: CatProfile)    => ss(CAT_KEY, c);
+export const loadCurrency     = (): Currency => ls(CURRENCY_KEY, { feathers: 0, goldfish: 0, cotton: 0 });
+export const saveCurrency     = (c: Currency) => ss(CURRENCY_KEY, c);
+export const loadGear         = (): GearSet  => ls(GEAR_KEY, { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false });
+export const saveGear         = (g: GearSet) => ss(GEAR_KEY, g);
+export const loadCustomization = (): CatCustomization | null => ls(CUSTOM_KEY, null);
+export const saveCustomization = (c: CatCustomization) => ss(CUSTOM_KEY, c);
 
 export function saveTile(tileX: number, tileZ: number, type: TileEnvType) {
   const map = loadTiles();
   map[`${tileX}:${tileZ}`] = { type, visitedAt: Date.now() };
-  localStorage.setItem(TILES_KEY, JSON.stringify(map));
+  ss(TILES_KEY, map);
 }
 
 export function saveTiles(entries: Array<{ tileX: number; tileZ: number; type: TileEnvType }>) {
   const map = loadTiles();
-  for (const { tileX, tileZ, type } of entries) {
+  for (const { tileX, tileZ, type } of entries)
     map[`${tileX}:${tileZ}`] = { type, visitedAt: Date.now() };
-  }
-  localStorage.setItem(TILES_KEY, JSON.stringify(map));
-}
-
-export function loadPosition(): SavedPosition | null {
-  try {
-    const raw = localStorage.getItem(POS_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-}
-
-export function savePosition(pos: SavedPosition) {
-  localStorage.setItem(POS_KEY, JSON.stringify(pos));
-}
-
-export function loadCat(): CatProfile | null {
-  try {
-    const raw = localStorage.getItem(CAT_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-}
-
-export function saveCat(cat: CatProfile) {
-  localStorage.setItem(CAT_KEY, JSON.stringify(cat));
+  ss(TILES_KEY, map);
 }
 
 export function clearAll() {
-  localStorage.removeItem(TILES_KEY);
-  localStorage.removeItem(POS_KEY);
-  localStorage.removeItem(CAT_KEY);
-  localStorage.removeItem(GPS_KEY);
-  localStorage.removeItem("catSim3d_osmMap");
-  localStorage.removeItem("catSim3d_osmOrigin");
+  [TILES_KEY, POS_KEY, CAT_KEY, GPS_KEY, CURRENCY_KEY, GEAR_KEY, CUSTOM_KEY,
+   "catSim3d_osmMap", "catSim3d_osmOrigin"].forEach(k => localStorage.removeItem(k));
 }

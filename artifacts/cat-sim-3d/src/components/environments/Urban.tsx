@@ -173,7 +173,6 @@ export function Urban({ tileX, tileZ, offsetX, offsetZ }: Props) {
             <sphereGeometry args={[0.55, 8, 6]} />
             <meshStandardMaterial color="#fffcd8" emissive="#ffe090" emissiveIntensity={1.2} roughness={0.4} />
           </mesh>
-          <pointLight position={[lp.x, lp.h - 0.2, lp.z]} intensity={12} distance={22} decay={2} color="#ffe8a0" />
         </group>
       ))}
 

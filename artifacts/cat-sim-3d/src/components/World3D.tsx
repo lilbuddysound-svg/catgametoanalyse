@@ -2,32 +2,57 @@ import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Physics, CuboidCollider, useRapier } from "@react-three/rapier";
 import * as THREE from "three";
-import { Cat3D } from "./Cat3D";
+import { Cat3D, type AttackEvent } from "./Cat3D";
 import { TileChunk } from "./TileChunk";
 import { CameraRig } from "./CameraRig";
+import { Collectibles, type CurrencyType } from "./Collectibles";
+import { Birds } from "./Birds";
 import {
   tileTypeFromCoords, TILE_SIZE, BIOME_ATMOSPHERE, getTileVariant,
   type TileEnvType, type AtmosphereSettings, type TileVariant, type WeatherType,
 } from "@/lib/rng";
-import { loadTiles, saveTile, saveTiles, savePosition, loadPosition, type SavedTile } from "@/lib/storage";
+import {
+  loadTiles, saveTile, saveTiles, savePosition, loadPosition,
+  type SavedTile, type GearSet, type Currency,
+} from "@/lib/storage";
 import { getOSMTileType, loadOSMCache, floodFillWater } from "@/lib/osm";
 import { input } from "@/lib/input";
 
 const RENDER_RADIUS = 3;
 
+const PROJ_COLORS: Record<string, string> = {
+  fire: "#ff5500", water: "#22aaff", earth: "#885533", wind: "#aaffdd",
+};
+const PROJ_EMISSIVE: Record<string, string> = {
+  fire: "#ff2200", water: "#0055ff", earth: "#554422", wind: "#55ffbb",
+};
+
+interface ProjectileData {
+  type: string; x: number; y: number; z: number;
+  dx: number; dy: number; dz: number; life: number;
+}
+
 function updateInput(e: KeyboardEvent, down: boolean) {
   if (down && (e.code === "Space" || e.code === "ArrowUp" || e.code === "ArrowDown")) e.preventDefault();
   switch (e.code) {
-    case "KeyW": case "ArrowUp":    input.forward  = down; break;
-    case "KeyS": case "ArrowDown":  input.backward = down; break;
-    case "KeyA": case "ArrowLeft":  input.left     = down; break;
-    case "KeyD": case "ArrowRight": input.right    = down; break;
+    case "KeyW": case "ArrowUp":     input.forward   = down; break;
+    case "KeyS": case "ArrowDown":   input.backward  = down; break;
+    case "KeyA": case "ArrowLeft":   input.left      = down; break;
+    case "KeyD": case "ArrowRight":  input.right     = down; break;
     case "Space":
       if (down) { input.jump = true; input.jumpConsumed = false; }
       else input.jump = false;
       break;
-    case "ShiftLeft":  case "ShiftRight":   input.run   = down; break;
-    case "ControlLeft": case "ControlRight": input.sneak = down; break;
+    case "ShiftLeft":   case "ShiftRight":   input.run      = down; break;
+    case "ControlLeft": case "ControlRight": input.sneak    = down; break;
+    case "KeyH":
+      if (down) input.hiss = true;
+      break;
+    case "KeyE":
+      if (down) { input.attack = true; input.attackConsumed = false; }
+      else input.attack = false;
+      break;
+    case "KeyB": input.interact = down; break;
   }
 }
 
@@ -90,13 +115,11 @@ function WeatherSystem({ weather }: { weather: WeatherType }) {
 
 function SceneEnvironment({
   biome, variant, onTimeUpdate,
-}: {
-  biome: AtmosphereSettings; variant: TileVariant; onTimeUpdate: (t: number) => void;
-}) {
+}: { biome: AtmosphereSettings; variant: TileVariant; onTimeUpdate: (t: number) => void }) {
   const { scene } = useThree();
   const { world } = useRapier();
-  const ambRef    = useRef<THREE.AmbientLight>(null!);
-  const sunRef    = useRef<THREE.DirectionalLight>(null!);
+  const ambRef     = useRef<THREE.AmbientLight>(null!);
+  const sunRef     = useRef<THREE.DirectionalLight>(null!);
   const starMatRef = useRef<THREE.PointsMaterial>(null!);
 
   const curSky  = useRef(new THREE.Color(biome.sky));
@@ -133,7 +156,9 @@ function SceneEnvironment({
     scene.fog = new THREE.Fog(biome.fogColor, biome.fogNear, biome.fogFar);
   }, []);
 
-  const NIGHT_COL = useMemo(() => new THREE.Color("#000308"), []);
+  // Night vision: dark green (cat eyes) instead of near-black
+  const NIGHT_COL = useMemo(() => new THREE.Color("#040d06"), []);
+  const NIGHT_AMB = useMemo(() => new THREE.Color("#0c1a10"), []);
   const DUSK_COL  = useMemo(() => new THREE.Color("#cc4411"), []);
   const DUSK_SUN  = useMemo(() => new THREE.Color("#ff7733"), []);
 
@@ -144,6 +169,7 @@ function SceneEnvironment({
     const rawDay  = Math.sin((t - 0.25) * Math.PI * 2);
     const dayFac  = Math.max(0, rawDay);
     const duskFac = Math.max(0, 0.5 - Math.abs(rawDay)) * 2;
+    const nightBlend = 1 - dayFac;
 
     curSky.current.lerp(tgtSky.current, L);  curFogC.current.lerp(tgtFogC.current, L);
     curAmbC.current.lerp(tgtAmbC.current, L); curSunC.current.lerp(tgtSunC.current, L);
@@ -152,9 +178,8 @@ function SceneEnvironment({
     curAmbI.current += (tgtAmbI.current - curAmbI.current) * L;
     curSunI.current += (tgtSunI.current - curSunI.current) * L;
 
-    const nightBlend = 1 - dayFac;
     const finalSky = curSky.current.clone().lerp(DUSK_COL, duskFac * 0.38).lerp(NIGHT_COL, nightBlend * 0.93);
-    const finalFog = curFogC.current.clone().lerp(DUSK_COL, duskFac * 0.28).lerp(NIGHT_COL, nightBlend * 0.9);
+    const finalFog = curFogC.current.clone().lerp(DUSK_COL, duskFac * 0.28).lerp(NIGHT_COL, nightBlend * 0.88);
 
     if (scene.background instanceof THREE.Color) scene.background.copy(finalSky);
     if (scene.fog instanceof THREE.Fog) {
@@ -169,9 +194,9 @@ function SceneEnvironment({
       sunRef.current.intensity = curSunI.current * dayFac;
     }
     if (ambRef.current) {
-      const nightAmb = new THREE.Color("#081828");
-      ambRef.current.color.copy(curAmbC.current.clone().lerp(nightAmb, nightBlend * 0.88));
-      ambRef.current.intensity = curAmbI.current * (dayFac * 0.8 + 0.08) + nightBlend * 0.04;
+      // Cat night vision: keep minimum brightness 0.14, tint dark forest green
+      ambRef.current.color.copy(curAmbC.current.clone().lerp(NIGHT_AMB, nightBlend * 0.82));
+      ambRef.current.intensity = Math.max(0.14, curAmbI.current * (dayFac * 0.8 + 0.08)) + nightBlend * 0.06;
     }
     if (starMatRef.current) {
       starMatRef.current.opacity = Math.min(1, Math.max(0, nightBlend - 0.08) * 1.2);
@@ -211,18 +236,68 @@ function SceneEnvironment({
   );
 }
 
+// --- Magic projectile renderer (5 pre-allocated meshes) ---
+function ProjectilesLayer({ projRef }: { projRef: React.MutableRefObject<ProjectileData[]> }) {
+  const r0 = useRef<THREE.Mesh>(null!);
+  const r1 = useRef<THREE.Mesh>(null!);
+  const r2 = useRef<THREE.Mesh>(null!);
+  const r3 = useRef<THREE.Mesh>(null!);
+  const r4 = useRef<THREE.Mesh>(null!);
+
+  useFrame((_, delta) => {
+    const refs = [r0, r1, r2, r3, r4];
+    const alive: ProjectileData[] = [];
+    for (const p of projRef.current) { p.life -= delta; if (p.life > 0) alive.push(p); }
+    projRef.current = alive;
+
+    refs.forEach((ref, i) => {
+      const mesh = ref.current; if (!mesh) return;
+      if (i >= alive.length) { mesh.visible = false; return; }
+      const p = alive[i];
+      p.x += p.dx * 32 * delta;
+      p.y += p.dy * 32 * delta;
+      p.z += p.dz * 32 * delta;
+      mesh.position.set(p.x, p.y, p.z);
+      mesh.visible = true;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mat.color.setStyle(PROJ_COLORS[p.type] ?? "#ffffff");
+      mat.emissive.setStyle(PROJ_EMISSIVE[p.type] ?? "#888888");
+      mesh.scale.setScalar(1 + Math.sin(p.life * 8) * 0.08);
+    });
+  });
+
+  return (
+    <>
+      {([r0, r1, r2, r3, r4] as const).map((ref, i) => (
+        <mesh key={i} ref={ref} visible={false} castShadow>
+          <sphereGeometry args={[0.38, 9, 7]} />
+          <meshStandardMaterial emissiveIntensity={0.9} transparent opacity={0.9} roughness={0.08} metalness={0.2} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
 interface SceneProps {
   catRef: React.RefObject<THREE.Group>;
   visitedTiles: Record<string, SavedTile>;
   currentTileX: number; currentTileZ: number;
   currentTileType: TileEnvType; currentVariant: TileVariant;
-  isTransformed: boolean;
+  isTransformed: boolean; isInWater: boolean; level: number;
+  furColor: string; attackType: string; gear: GearSet;
+  projRef: React.MutableRefObject<ProjectileData[]>;
   onFrame: () => void; onTimeUpdate: (t: number) => void;
+  onCollect: (type: CurrencyType) => void;
+  onAttackFired: (ev: AttackEvent) => void;
 }
 
 function FrameTicker({ onFrame }: { onFrame: () => void }) { useFrame(onFrame); return null; }
 
-function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, currentTileType, currentVariant, isTransformed, onFrame, onTimeUpdate }: SceneProps) {
+function Scene({
+  catRef, visitedTiles, currentTileX, currentTileZ, currentTileType, currentVariant,
+  isTransformed, isInWater, level, furColor, attackType, gear, projRef,
+  onFrame, onTimeUpdate, onCollect, onAttackFired,
+}: SceneProps) {
   const biome = BIOME_ATMOSPHERE[currentTileType] ?? BIOME_ATMOSPHERE.PLAINS;
 
   const tiles: Array<{ tx: number; tz: number; isFog: boolean; type: TileEnvType | null }> = [];
@@ -243,8 +318,26 @@ function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, currentTileTy
         {tiles.map(({ tx, tz, isFog, type }) => (
           <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} />
         ))}
-        <Cat3D catRef={catRef} isTransformed={isTransformed} />
+        <Cat3D
+          catRef={catRef}
+          isTransformed={isTransformed}
+          isInWater={isInWater}
+          level={level}
+          furColor={furColor}
+          attackType={attackType}
+          gear={gear}
+          onAttackFired={onAttackFired}
+        />
       </Physics>
+      <Collectibles
+        currentTileX={currentTileX}
+        currentTileZ={currentTileZ}
+        visitedTiles={visitedTiles}
+        catRef={catRef}
+        onCollect={onCollect}
+      />
+      <Birds catRef={catRef} />
+      <ProjectilesLayer projRef={projRef} />
       <CameraRig catRef={catRef} />
       <FrameTicker onFrame={onFrame} />
     </>
@@ -253,21 +346,30 @@ function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, currentTileTy
 
 interface Props {
   isTransformed?: boolean;
+  furColor: string; attackType: string; gear: GearSet; level: number;
   onTileChange: (tileX: number, tileZ: number, type: TileEnvType) => void;
   getCurrentTile: (tileX: number, tileZ: number) => void;
   onDayTimeChange: (t: number) => void;
+  onCollect: (type: CurrencyType) => void;
+  onOpenShop: () => void;
 }
 
-export function World3D({ isTransformed = false, onTileChange, getCurrentTile, onDayTimeChange }: Props) {
+export function World3D({
+  isTransformed = false, furColor, attackType, gear, level,
+  onTileChange, getCurrentTile, onDayTimeChange, onCollect, onOpenShop,
+}: Props) {
   const catRef       = useRef<THREE.Group>(null!);
   const [visitedTiles, setVisitedTiles] = useState<Record<string, SavedTile>>(loadTiles);
   const [currentTile, setCurrentTile]   = useState({ x: 0, z: 0 });
   const lastTileRef  = useRef<string>("X");
   const saveTimerRef = useRef(0);
+  const projRef      = useRef<ProjectileData[]>([]);
+  const shopCooldown = useRef(0);
 
   const currentTileType: TileEnvType =
     (visitedTiles[`${currentTile.x}:${currentTile.z}`]?.type as TileEnvType) ?? "PLAINS";
   const currentVariant = getTileVariant(currentTile.x, currentTile.z);
+  const isInWater = currentTileType === "RIVER" || currentTileType === "SEA";
 
   useEffect(() => {
     loadOSMCache();
@@ -289,7 +391,6 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile, o
   }, []);
 
   const osmMapRef = useRef<Map<string, TileEnvType> | null>(null);
-
   const getOSMMap = useCallback((): Map<string, TileEnvType> => {
     if (!osmMapRef.current) {
       const cached = loadOSMCache();
@@ -298,9 +399,29 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile, o
     return osmMapRef.current;
   }, []);
 
+  const canShopRef = useRef(false);
+  useEffect(() => { canShopRef.current = currentTileType === "MARKET_BAZAAR"; }, [currentTileType]);
+
+  const handleAttackFired = useCallback((ev: AttackEvent) => {
+    if (projRef.current.length >= 5) projRef.current.shift();
+    projRef.current.push({
+      type: ev.type, life: 3.5,
+      x: ev.position.x, y: ev.position.y, z: ev.position.z,
+      dx: ev.direction.x, dy: ev.direction.y, dz: ev.direction.z,
+    });
+  }, []);
+
   const handleFrame = useCallback(() => {
     const cat = catRef.current;
     if (!cat) return;
+
+    // Shop trigger
+    shopCooldown.current = Math.max(0, shopCooldown.current - 0.016);
+    if (input.interact && canShopRef.current && shopCooldown.current <= 0) {
+      shopCooldown.current = 0.8;
+      input.interact = false;
+      onOpenShop();
+    }
 
     const tileX = Math.floor(cat.position.x / TILE_SIZE);
     const tileZ = Math.floor(cat.position.z / TILE_SIZE);
@@ -315,13 +436,11 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile, o
       if (!existing) {
         const type        = resolveTileType(tileX, tileZ);
         const newEntries: Array<{ tileX: number; tileZ: number; type: TileEnvType }> = [{ tileX, tileZ, type }];
-
         if (type === "SEA" || type === "RIVER") {
           const osmMap  = getOSMMap();
           const flooded = floodFillWater(tileX, tileZ, osmMap, loadTiles());
           for (const f of flooded) newEntries.push(f);
         }
-
         saveTiles(newEntries);
         const patch: Record<string, SavedTile> = {};
         for (const e of newEntries) patch[`${e.tileX}:${e.tileZ}`] = { type: e.type, visitedAt: Date.now() };
@@ -335,7 +454,7 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile, o
       saveTimerRef.current = 0;
       savePosition({ x: cat.position.x, y: cat.position.y, z: cat.position.z, rot: cat.rotation.y });
     }
-  }, [onTileChange, getCurrentTile, getOSMMap]);
+  }, [onTileChange, getCurrentTile, getOSMMap, onOpenShop]);
 
   return (
     <Canvas shadows camera={{ fov: 65, near: 0.1, far: 900 }} style={{ position: "fixed", inset: 0 }}>
@@ -343,7 +462,11 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile, o
         catRef={catRef} visitedTiles={visitedTiles}
         currentTileX={currentTile.x} currentTileZ={currentTile.z}
         currentTileType={currentTileType} currentVariant={currentVariant}
-        isTransformed={isTransformed} onFrame={handleFrame} onTimeUpdate={onDayTimeChange}
+        isTransformed={isTransformed} isInWater={isInWater} level={level}
+        furColor={furColor} attackType={attackType} gear={gear}
+        projRef={projRef}
+        onFrame={handleFrame} onTimeUpdate={onDayTimeChange}
+        onCollect={onCollect} onAttackFired={handleAttackFired}
       />
     </Canvas>
   );
