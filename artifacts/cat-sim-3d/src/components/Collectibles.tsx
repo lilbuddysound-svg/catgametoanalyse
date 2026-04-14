@@ -1,4 +1,4 @@
-import { useRef, useMemo } from "react";
+import { useRef, useMemo, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { makeRng, TILE_SIZE, type TileEnvType } from "@/lib/rng";
@@ -10,7 +10,7 @@ interface ItemDef {
   x: number; y: number; z: number; phase: number;
 }
 
-const COLLECT_RADIUS = 3.5;
+const COLLECT_RADIUS_SQ = 3.5 * 3.5;
 
 const COL: Record<CurrencyType, { color: string; emissive: string; emissiveI: number }> = {
   feather:  { color: "#e8f2ff", emissive: "#4466ff", emissiveI: 0.7 },
@@ -18,73 +18,61 @@ const COL: Record<CurrencyType, { color: string; emissive: string; emissiveI: nu
   cotton:   { color: "#f4f2f8", emissive: "#aa88ff", emissiveI: 0.5 },
 };
 
-function CollectibleMesh({ type }: { type: CurrencyType }) {
-  const { color, emissive, emissiveI } = COL[type];
-  const mat = <meshStandardMaterial color={color} emissive={emissive} emissiveIntensity={emissiveI} transparent opacity={0.88} roughness={0.05} metalness={0.5} />;
-  if (type === "feather") return (
-    <group>
-      <mesh castShadow><capsuleGeometry args={[0.07, 0.5, 4, 8]} />{mat}</mesh>
-      <mesh position={[0.12, 0.1, 0]} rotation={[0, 0, 0.5]}>
-        <sphereGeometry args={[0.12, 6, 5]} />{mat}
-      </mesh>
-      <mesh position={[-0.1, 0.05, 0]} rotation={[0, 0, -0.4]}>
-        <sphereGeometry args={[0.1, 6, 5]} />{mat}
-      </mesh>
-    </group>
-  );
-  if (type === "goldfish") return (
-    <group>
-      <mesh castShadow><sphereGeometry args={[0.24, 10, 8]} />{mat}</mesh>
-      <mesh position={[0, 0, -0.22]} rotation={[0.4, 0, 0]}>
-        <coneGeometry args={[0.14, 0.28, 6]} />{mat}
-      </mesh>
-    </group>
-  );
-  // cotton
-  return (
-    <group>
-      {([[-0.1, 0, 0], [0.1, 0, 0], [0, 0.1, 0], [0, 0, 0.1], [0, -0.05, 0]] as [number, number, number][]).map(([px, py, pz], i) => (
-        <mesh key={i} position={[px, py, pz]} castShadow>
-          <sphereGeometry args={[0.12 + i * 0.015, 6, 5]} />{mat}
-        </mesh>
-      ))}
-    </group>
-  );
-}
+const TYPES: CurrencyType[] = ["feather", "goldfish", "cotton"];
 
-interface ItemProps {
-  item: ItemDef;
+const _dummy = new THREE.Object3D();
+
+interface LayerProps {
+  items: ItemDef[];
   collectedRef: React.MutableRefObject<Set<string>>;
   catRef: React.RefObject<THREE.Group>;
   onCollect: (id: string, type: CurrencyType) => void;
+  currType: CurrencyType;
 }
 
-function CollectibleItem({ item, collectedRef, catRef, onCollect }: ItemProps) {
-  const groupRef = useRef<THREE.Group>(null!);
+function CollectibleLayer({ items, collectedRef, catRef, onCollect, currType }: LayerProps) {
+  const meshRef  = useRef<THREE.InstancedMesh>(null!);
+  const itemsRef = useRef(items);
+  useEffect(() => { itemsRef.current = items; }, [items]);
 
   useFrame(({ clock }) => {
-    if (!groupRef.current) return;
-    if (collectedRef.current.has(item.id)) {
-      groupRef.current.visible = false;
-      return;
-    }
-    const t = clock.getElapsedTime() + item.phase;
-    groupRef.current.position.y = item.y + Math.sin(t * 1.4) * 0.3;
-    groupRef.current.rotation.y = t * 1.0;
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const t       = clock.getElapsedTime();
+    const catPos  = catRef.current?.position;
+    const cur     = itemsRef.current;
 
-    if (!catRef.current) return;
-    const cx = catRef.current.position.x;
-    const cz = catRef.current.position.z;
-    const dx = cx - item.x, dz = cz - item.z;
-    if (dx * dx + dz * dz < COLLECT_RADIUS * COLLECT_RADIUS) {
-      onCollect(item.id, item.type);
+    for (let i = 0; i < cur.length; i++) {
+      const item = cur[i];
+      if (collectedRef.current.has(item.id)) {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+        _dummy.updateMatrix();
+        mesh.setMatrixAt(i, _dummy.matrix);
+        continue;
+      }
+      if (catPos) {
+        const dx = catPos.x - item.x, dz = catPos.z - item.z;
+        if (dx * dx + dz * dz < COLLECT_RADIUS_SQ) onCollect(item.id, item.type);
+      }
+      const ti = t + item.phase;
+      _dummy.position.set(item.x, item.y + Math.sin(ti * 1.4) * 0.28, item.z);
+      _dummy.rotation.y = ti;
+      _dummy.scale.setScalar(1);
+      _dummy.updateMatrix();
+      mesh.setMatrixAt(i, _dummy.matrix);
     }
+    mesh.instanceMatrix.needsUpdate = true;
   });
 
+  const { color, emissive, emissiveI } = COL[currType];
+  if (items.length === 0) return null;
   return (
-    <group ref={groupRef} position={[item.x, item.y, item.z]}>
-      <CollectibleMesh type={item.type} />
-    </group>
+    <instancedMesh ref={meshRef} args={[undefined, undefined, items.length]}>
+      <sphereGeometry args={[0.26, 6, 4]} />
+      <meshStandardMaterial color={color} emissive={emissive} emissiveIntensity={emissiveI}
+        transparent opacity={0.92} roughness={0.1} />
+    </instancedMesh>
   );
 }
 
@@ -95,14 +83,14 @@ interface Props {
   onCollect: (type: CurrencyType) => void;
 }
 
-const RADIUS = 3;
+const RADIUS = 2;
 
 function tileKey(tx: number, tz: number) { return `${tx}:${tz}`; }
 
 export function Collectibles({ currentTileX, currentTileZ, visitedTiles, catRef, onCollect }: Props) {
   const collectedRef = useRef(new Set<string>());
 
-  const items = useMemo((): ItemDef[] => {
+  const allItems = useMemo((): ItemDef[] => {
     const result: ItemDef[] = [];
     for (let dx = -RADIUS; dx <= RADIUS; dx++) {
       for (let dz = -RADIUS; dz <= RADIUS; dz++) {
@@ -115,26 +103,35 @@ export function Collectibles({ currentTileX, currentTileZ, visitedTiles, catRef,
         const wx = tx * TILE_SIZE + TILE_SIZE / 2;
         const wz = tz * TILE_SIZE + TILE_SIZE / 2;
 
-        const fc = rng.int(1, 3);
+        const fc = rng.int(1, 2);
         for (let i = 0; i < fc; i++) {
-          result.push({ id: `${tx}:${tz}:f${i}`, type: "feather", x: wx + rng.range(-62, 62), y: 1.2, z: wz + rng.range(-62, 62), phase: rng.range(0, Math.PI * 2) });
+          result.push({ id: `${tx}:${tz}:f${i}`, type: "feather",
+            x: wx + rng.range(-60, 60), y: 1.2, z: wz + rng.range(-60, 60),
+            phase: rng.range(0, Math.PI * 2) });
         }
         if (type === "RIVER" || type === "SEA" || type === "PARK") {
-          const gc = rng.int(1, 2);
-          for (let i = 0; i < gc; i++) {
-            result.push({ id: `${tx}:${tz}:g${i}`, type: "goldfish", x: wx + rng.range(-55, 55), y: 0.9, z: wz + rng.range(-55, 55), phase: rng.range(0, Math.PI * 2) });
-          }
+          result.push({ id: `${tx}:${tz}:g0`, type: "goldfish",
+            x: wx + rng.range(-50, 50), y: 0.9, z: wz + rng.range(-50, 50),
+            phase: rng.range(0, Math.PI * 2) });
         }
-        if (type === "PLAINS" || type === "PARK" || type === "CHERRY_ORCHARD" || type === "FOREST" || type === "MUSHROOM_LAND") {
-          const cc = rng.int(0, 2);
-          for (let i = 0; i < cc; i++) {
-            result.push({ id: `${tx}:${tz}:c${i}`, type: "cotton", x: wx + rng.range(-62, 62), y: 1.0, z: wz + rng.range(-62, 62), phase: rng.range(0, Math.PI * 2) });
+        if (type === "PLAINS" || type === "PARK" || type === "CHERRY_ORCHARD" ||
+            type === "FOREST" || type === "MUSHROOM_LAND") {
+          if (rng.next() > 0.45) {
+            result.push({ id: `${tx}:${tz}:c0`, type: "cotton",
+              x: wx + rng.range(-60, 60), y: 1.0, z: wz + rng.range(-60, 60),
+              phase: rng.range(0, Math.PI * 2) });
           }
         }
       }
     }
     return result;
   }, [currentTileX, currentTileZ, visitedTiles]);
+
+  const byType = useMemo(() => {
+    const map: Record<CurrencyType, ItemDef[]> = { feather: [], goldfish: [], cotton: [] };
+    for (const item of allItems) map[item.type].push(item);
+    return map;
+  }, [allItems]);
 
   const handleCollect = (id: string, type: CurrencyType) => {
     if (!collectedRef.current.has(id)) {
@@ -145,8 +142,9 @@ export function Collectibles({ currentTileX, currentTileZ, visitedTiles, catRef,
 
   return (
     <>
-      {items.map(item => (
-        <CollectibleItem key={item.id} item={item} collectedRef={collectedRef} catRef={catRef} onCollect={handleCollect} />
+      {TYPES.map(t => (
+        <CollectibleLayer key={t} currType={t} items={byType[t]}
+          collectedRef={collectedRef} catRef={catRef} onCollect={handleCollect} />
       ))}
     </>
   );

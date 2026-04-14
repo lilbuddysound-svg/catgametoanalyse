@@ -18,7 +18,7 @@ import {
 import { getOSMTileType, loadOSMCache, floodFillWater } from "@/lib/osm";
 import { input } from "@/lib/input";
 
-const RENDER_RADIUS = 3;
+const RENDER_RADIUS = 2;
 
 const PROJ_COLORS: Record<string, string> = {
   fire: "#ff5500", water: "#22aaff", earth: "#885533", wind: "#aaffdd",
@@ -66,7 +66,7 @@ function WeatherSystem({ weather }: { weather: WeatherType }) {
   const { camera } = useThree();
   const meshRef = useRef<THREE.InstancedMesh>(null!);
   const dummy   = useMemo(() => new THREE.Object3D(), []);
-  const COUNT   = weather === "storm" ? 600 : weather === "rain" ? 350 : weather === "snow" ? 220 : 0;
+  const COUNT   = weather === "storm" ? 280 : weather === "rain" ? 180 : weather === "snow" ? 120 : 0;
   const pos     = useRef<Float32Array>(new Float32Array(COUNT * 3));
 
   useEffect(() => {
@@ -210,7 +210,7 @@ function SceneEnvironment({
   });
 
   const starPositions = useMemo(() => {
-    const n = 3500; const arr = new Float32Array(n * 3);
+    const n = 800; const arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const phi = Math.acos(Math.random() * 2 - 1); const theta = Math.random() * Math.PI * 2; const r = 750;
       arr[i*3] = r*Math.sin(phi)*Math.cos(theta); arr[i*3+1] = Math.abs(r*Math.sin(phi)*Math.sin(theta))+30; arr[i*3+2] = r*Math.cos(phi);
@@ -222,13 +222,13 @@ function SceneEnvironment({
     <>
       <ambientLight ref={ambRef} intensity={biome.ambientIntensity} color={biome.ambientColor} />
       <directionalLight ref={sunRef} position={[80, 120, 80]} intensity={biome.sunIntensity} color={biome.sunColor}
-        castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}
-        shadow-camera-near={1} shadow-camera-far={600}
-        shadow-camera-left={-250} shadow-camera-right={250} shadow-camera-top={250} shadow-camera-bottom={-250} />
+        castShadow shadow-mapSize-width={512} shadow-mapSize-height={512}
+        shadow-camera-near={1} shadow-camera-far={200}
+        shadow-camera-left={-40} shadow-camera-right={40} shadow-camera-top={40} shadow-camera-bottom={-40} />
       <hemisphereLight groundColor={biome.hemiGround} intensity={0.28} />
       <points>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" count={3500} array={starPositions} itemSize={3} />
+          <bufferAttribute attach="attributes-position" count={800} array={starPositions} itemSize={3} />
         </bufferGeometry>
         <pointsMaterial ref={starMatRef} color="white" size={2} sizeAttenuation opacity={0} transparent />
       </points>
@@ -457,7 +457,7 @@ export function World3D({
   }, [onTileChange, getCurrentTile, getOSMMap, onOpenShop]);
 
   return (
-    <Canvas shadows camera={{ fov: 65, near: 0.1, far: 900 }} style={{ position: "fixed", inset: 0 }}>
+    <Canvas shadows dpr={[1, 1.5]} camera={{ fov: 65, near: 0.3, far: 700 }} style={{ position: "fixed", inset: 0 }}>
       <Scene
         catRef={catRef} visitedTiles={visitedTiles}
         currentTileX={currentTile.x} currentTileZ={currentTile.z}

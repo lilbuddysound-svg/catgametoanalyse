@@ -1,7 +1,4 @@
-import { RigidBody } from "@react-three/rapier";
 import { makeRng, type TileEnvType } from "@/lib/rng";
-
-const SPAWN_Y = 10;
 
 interface Props {
   type: TileEnvType; tileX: number; tileZ: number; offsetX: number; offsetZ: number;
@@ -9,47 +6,52 @@ interface Props {
 
 export function SmallProps({ type, tileX, tileZ, offsetX, offsetZ }: Props) {
   const rng   = makeRng(Math.abs(tileX * 73129 + tileZ * 981237 + 77777));
+  const count = rng.int(1, 2);
   const items: React.ReactElement[] = [];
-  const count = rng.int(1, 3);
 
   for (let i = 0; i < count; i++) {
-    const x = offsetX + rng.range(-55, 55);
-    const z = offsetZ + rng.range(-55, 55);
+    const x = offsetX + rng.range(-52, 52);
+    const z = offsetZ + rng.range(-52, 52);
 
     if (type === "PLAINS" || type === "RUINS" || type === "VIKING_VILLAGE" || type === "CASTLE") {
-      const r = rng.range(0.6, 1.6);
+      const r = rng.range(0.55, 1.4);
       items.push(
-        <RigidBody key={`b${i}`} type="fixed" colliders="ball" position={[x, SPAWN_Y + r, z]}>
-          <mesh castShadow><sphereGeometry args={[r, 8, 6]} /><meshStandardMaterial color={`hsl(${rng.int(30,60)},20%,${rng.int(35,55)}%)`} roughness={0.85} /></mesh>
-        </RigidBody>
+        <mesh key={`b${i}`} position={[x, r, z]}>
+          <sphereGeometry args={[r, 6, 5]} />
+          <meshStandardMaterial color={`hsl(${rng.int(30, 60)},18%,${rng.int(35, 52)}%)`} roughness={0.88} />
+        </mesh>
       );
     } else if (type === "FACTORY" || type === "CYBERPUNK_BLOCK" || type === "SPACE_STATION" || type === "TOWERS") {
-      const s = rng.range(0.9, 2.0);
+      const s = rng.range(0.9, 1.8);
       items.push(
-        <RigidBody key={`bx${i}`} type="fixed" colliders="cuboid" position={[x, SPAWN_Y + s/2, z]}>
-          <mesh castShadow><boxGeometry args={[s, s*(0.8+rng.next()*0.4), s]} /><meshStandardMaterial color={`hsl(${rng.int(180,220)},15%,${rng.int(30,50)}%)`} roughness={0.75} metalness={0.15} /></mesh>
-        </RigidBody>
+        <mesh key={`bx${i}`} position={[x, s * 0.5, z]}>
+          <boxGeometry args={[s, s * (0.8 + rng.next() * 0.4), s]} />
+          <meshStandardMaterial color={`hsl(${rng.int(180, 220)},12%,${rng.int(28, 48)}%)`} roughness={0.75} metalness={0.15} />
+        </mesh>
       );
     } else if (type === "FOREST" || type === "JUNGLE_TEMPLE") {
-      const r = rng.range(0.5, 1.0); const h = rng.range(1, 2.5);
+      const r = rng.range(0.45, 0.9); const h = rng.range(1, 2.5);
       items.push(
-        <RigidBody key={`lg${i}`} type="fixed" colliders="cuboid" position={[x, SPAWN_Y + h/2, z]}>
-          <mesh castShadow><cylinderGeometry args={[r*0.85, r, h*4, 8]} /><meshStandardMaterial color="#5a3010" roughness={0.9} /></mesh>
-        </RigidBody>
+        <mesh key={`lg${i}`} position={[x, h * 2, z]}>
+          <cylinderGeometry args={[r * 0.82, r, h * 4, 7]} />
+          <meshStandardMaterial color="#5a3010" roughness={0.9} />
+        </mesh>
       );
     } else if (type === "ICE_KINGDOM") {
-      const s = rng.range(0.8, 1.6);
+      const s = rng.range(0.7, 1.5);
       items.push(
-        <RigidBody key={`ic${i}`} type="fixed" colliders="cuboid" position={[x, SPAWN_Y + s, z]}>
-          <mesh castShadow><boxGeometry args={[s, s*1.6, s*0.65]} /><meshStandardMaterial color="#aaddff" roughness={0.06} metalness={0.35} transparent opacity={0.82} /></mesh>
-        </RigidBody>
+        <mesh key={`ic${i}`} position={[x, s, z]}>
+          <boxGeometry args={[s, s * 1.6, s * 0.65]} />
+          <meshStandardMaterial color="#aaddff" roughness={0.06} metalness={0.35} transparent opacity={0.82} />
+        </mesh>
       );
     } else {
-      const r = rng.range(0.5, 1.3);
+      const r = rng.range(0.45, 1.2);
       items.push(
-        <RigidBody key={`df${i}`} type="fixed" colliders="ball" position={[x, SPAWN_Y + r, z]}>
-          <mesh castShadow><sphereGeometry args={[r, 7, 5]} /><meshStandardMaterial color="#887766" roughness={0.9} /></mesh>
-        </RigidBody>
+        <mesh key={`df${i}`} position={[x, r, z]}>
+          <sphereGeometry args={[r, 6, 5]} />
+          <meshStandardMaterial color="#887766" roughness={0.9} />
+        </mesh>
       );
     }
   }
