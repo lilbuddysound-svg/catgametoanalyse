@@ -1,14 +1,14 @@
 import { useState, useEffect } from "react";
 import { input } from "@/lib/input";
 
-// Pre-computed streak data — no Math.random() in render
-const STREAKS = Array.from({ length: 16 }, (_, i) => ({
-  top:      4 + i * 5.8,
-  width:    50 + ((i * 37) % 90),
-  duration: 0.30 + (i % 5) * 0.09,
-  delay:    i * 0.055,
-  opacity:  0.18 + (i % 4) * 0.07,
-  thickness: i % 3 === 0 ? 2 : 1,
+// Pre-computed streak data — vertical "wind in face" lines, no Math.random() in render
+const STREAKS = Array.from({ length: 20 }, (_, i) => ({
+  left:     3 + i * 4.8,           // horizontal position across screen (%)
+  height:   80 + ((i * 53) % 120), // px tall
+  duration: 0.22 + (i % 5) * 0.07,
+  delay:    i * 0.04,
+  opacity:  0.14 + (i % 4) * 0.06,
+  width:    i % 4 === 0 ? 2.5 : 1.5,
 }));
 
 export function WindEffect() {
@@ -22,25 +22,28 @@ export function WindEffect() {
   }, []);
 
   return (
-    <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 8, overflow: "hidden", opacity: active ? 1 : 0, transition: "opacity 0.35s ease" }}>
+    <div style={{
+      position: "fixed", inset: 0, pointerEvents: "none", zIndex: 8,
+      overflow: "hidden", opacity: active ? 1 : 0, transition: "opacity 0.35s ease",
+    }}>
       <style>{`
-        @keyframes windStreak {
-          0%   { transform: translateX(-180px); opacity: 0; }
-          15%  { opacity: 1; }
-          80%  { opacity: 0.7; }
-          100% { transform: translateX(105vw);  opacity: 0; }
+        @keyframes windFall {
+          0%   { transform: translateY(-120px); opacity: 0; }
+          12%  { opacity: 1; }
+          82%  { opacity: 0.6; }
+          100% { transform: translateY(108vh); opacity: 0; }
         }
       `}</style>
       {STREAKS.map((s, i) => (
         <div key={i} style={{
           position: "absolute",
-          left: 0,
-          top: `${s.top}%`,
+          top: 0,
+          left: `${s.left}%`,
           width: s.width,
-          height: s.thickness,
-          borderRadius: "50%",
-          background: `linear-gradient(90deg,transparent,rgba(220,235,255,${s.opacity}),transparent)`,
-          animation: `windStreak ${s.duration}s linear ${s.delay}s infinite`,
+          height: s.height,
+          borderRadius: 4,
+          background: `linear-gradient(180deg,transparent,rgba(210,232,255,${s.opacity}),transparent)`,
+          animation: `windFall ${s.duration}s linear ${s.delay}s infinite`,
         }} />
       ))}
     </div>

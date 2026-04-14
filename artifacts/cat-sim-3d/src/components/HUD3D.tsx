@@ -199,16 +199,16 @@ export function HUD3D({
         H Hiss · E {cls.attackLabel} · M Map · Q Bag
       </div>
 
-      {/* Class action button */}
+      {/* Class action button — placed above mobile controls (jump=90, attack=192) */}
       <button
-        onPointerDown={onAttack}
+        onPointerDown={(e) => { e.stopPropagation(); onAttack(); }}
         style={{
-          position: "fixed", bottom: 110, right: 20,
-          width: 68, height: 68, borderRadius: "50%",
+          position: "fixed", bottom: 192, right: 108,
+          width: 62, height: 62, borderRadius: "50%",
           background: `radial-gradient(circle at 40% 35%, ${cls.color}dd, ${cls.color}88)`,
           border: "2.5px solid rgba(255,255,255,0.35)",
-          color: "#fff", fontSize: 26, cursor: "pointer",
-          pointerEvents: "auto", zIndex: 15,
+          color: "#fff", fontSize: 24, cursor: "pointer",
+          pointerEvents: "auto", zIndex: 25,
           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1,
           boxShadow: `0 4px 18px rgba(0,0,0,0.55), 0 0 10px ${cls.color}55`,
           fontFamily: "'Nunito',sans-serif",

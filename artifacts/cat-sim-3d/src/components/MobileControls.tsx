@@ -1,56 +1,151 @@
+import { useRef, useEffect } from "react";
 import { input } from "@/lib/input";
 
-interface BtnDef {
-  label: string;
-  onStart: () => void;
-  onEnd: () => void;
-  style: React.CSSProperties;
-}
-
-const BASE: React.CSSProperties = {
-  position: "absolute",
-  borderRadius: "50%",
-  border: "2px solid rgba(255,255,255,0.35)",
-  background: "rgba(0,0,0,0.45)",
-  color: "#fff",
-  display: "flex", alignItems: "center", justifyContent: "center",
-  userSelect: "none", WebkitUserSelect: "none",
-  touchAction: "none", cursor: "pointer",
-  fontSize: 20,
-};
-
-function b(label: string, onStart: () => void, onEnd: () => void, extra: React.CSSProperties): BtnDef {
-  return { label, onStart, onEnd, style: { ...BASE, width: 52, height: 52, ...extra } };
-}
+const JOYSTICK_R = 52; // max drag for full speed
 
 export function MobileControls() {
-  const buttons: BtnDef[] = [
-    // D-pad
-    b("↑", () => { input.forward = true; },  () => { input.forward = false; },  { bottom: 148, left: "50%", transform: "translateX(-50%)" }),
-    b("↓", () => { input.backward = true; }, () => { input.backward = false; }, { bottom: 80, left: "50%", transform: "translateX(-50%)" }),
-    b("←", () => { input.left = true; },     () => { input.left = false; },     { bottom: 114, left: "calc(50% - 68px)" }),
-    b("→", () => { input.right = true; },    () => { input.right = false; },    { bottom: 114, left: "calc(50% + 16px)" }),
+  const containerRef  = useRef<HTMLDivElement>(null!);
+  const stickBase     = useRef<{ x: number; y: number; id: number } | null>(null);
+  const stickKnob     = useRef<HTMLDivElement>(null!);
+  const stickRing     = useRef<HTMLDivElement>(null!);
 
-    // Action buttons (right side)
-    b("↟",  () => { input.jump = true; input.jumpConsumed = false; }, () => { input.jump = false; }, { bottom: 80,  right: 20, width: 54, height: 54, fontSize: 24 }),
-    b("⚡",  () => { input.run = true; },  () => { input.run = false; },  { bottom: 148, right: 20, background: "rgba(255,140,0,0.5)" }),
+  useEffect(() => {
+    const el = containerRef.current;
 
-    // Attack (E) — top right cluster
-    b("⚔",  () => { input.attack = true; input.attackConsumed = false; }, () => { input.attack = false; },
-      { bottom: 224, right: 20, background: "rgba(220,60,60,0.55)", border: "2px solid rgba(255,100,100,0.5)", fontSize: 22 }),
+    const onDown = (e: PointerEvent) => {
+      // Only handle left half of screen for joystick
+      if (e.clientX > window.innerWidth * 0.55) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      stickBase.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
 
-    // Hiss (H) — below attack
-    b("😾", () => { input.hiss = true; }, () => {},
-      { bottom: 160, right: 84, background: "rgba(100,80,180,0.55)", border: "2px solid rgba(160,120,255,0.5)", width: 46, height: 46, fontSize: 20 }),
+      // Show ring + knob at touch point
+      if (stickRing.current) {
+        stickRing.current.style.left  = `${e.clientX - 52}px`;
+        stickRing.current.style.top   = `${e.clientY - 52}px`;
+        stickRing.current.style.opacity = "1";
+      }
+      if (stickKnob.current) {
+        stickKnob.current.style.left  = `${e.clientX - 20}px`;
+        stickKnob.current.style.top   = `${e.clientY - 20}px`;
+        stickKnob.current.style.opacity = "1";
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!stickBase.current || e.pointerId !== stickBase.current.id) return;
+      e.preventDefault();
+      const dx = e.clientX - stickBase.current.x;
+      const dy = e.clientY - stickBase.current.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      // Clamp knob visually
+      const cx = dist > 0 ? dx / dist : 0;
+      const cy = dist > 0 ? dy / dist : 0;
+      const cDist = Math.min(dist, JOYSTICK_R);
+
+      if (stickKnob.current) {
+        stickKnob.current.style.left = `${stickBase.current.x + cx * cDist - 20}px`;
+        stickKnob.current.style.top  = `${stickBase.current.y + cy * cDist - 20}px`;
+      }
+
+      if (dist < 10) {
+        input.forward = input.backward = input.left = input.right = false;
+        return;
+      }
+      const nx = dx / Math.max(dist, JOYSTICK_R);
+      const ny = dy / Math.max(dist, JOYSTICK_R);
+      input.forward  = ny < -0.28;
+      input.backward = ny > 0.28;
+      input.left     = nx < -0.28;
+      input.right    = nx > 0.28;
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (!stickBase.current || e.pointerId !== stickBase.current.id) return;
+      stickBase.current = null;
+      input.forward = input.backward = input.left = input.right = false;
+      if (stickRing.current) stickRing.current.style.opacity = "0";
+      if (stickKnob.current) stickKnob.current.style.opacity = "0";
+    };
+
+    el.addEventListener("pointerdown",   onDown,  { passive: false });
+    el.addEventListener("pointermove",   onMove,  { passive: false });
+    el.addEventListener("pointerup",     onUp);
+    el.addEventListener("pointercancel", onUp);
+    return () => {
+      el.removeEventListener("pointerdown",   onDown);
+      el.removeEventListener("pointermove",   onMove);
+      el.removeEventListener("pointerup",     onUp);
+      el.removeEventListener("pointercancel", onUp);
+    };
+  }, []);
+
+  // Right-side buttons
+  type BtnDef = { label: string; bottom: number; right: number; size: number; bg: string; fz: number; onStart: () => void; onEnd: () => void };
+  const btns: BtnDef[] = [
+    {
+      label: "↟", bottom: 90, right: 28, size: 72, bg: "rgba(0,0,0,0.45)", fz: 28,
+      onStart: () => { input.jump = true; input.jumpConsumed = false; },
+      onEnd:   () => { input.jump = false; },
+    },
+    {
+      label: "⚔", bottom: 192, right: 28, size: 64, bg: "rgba(210,55,55,0.55)", fz: 24,
+      onStart: () => { input.attack = true; input.attackConsumed = false; },
+      onEnd:   () => { /* keep true until Cat3D consumes */ },
+    },
+    {
+      label: "⚡", bottom: 290, right: 28, size: 56, bg: "rgba(255,140,0,0.5)", fz: 20,
+      onStart: () => { input.run = true; },
+      onEnd:   () => { input.run = false; },
+    },
+    {
+      label: "😾", bottom: 290, right: 105, size: 52, bg: "rgba(100,70,188,0.52)", fz: 20,
+      onStart: () => { input.hiss = true; },
+      onEnd:   () => {},
+    },
   ];
 
   return (
-    <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 20 }}>
-      {buttons.map((b, i) => (
-        <div
-          key={i}
-          style={{ ...b.style, pointerEvents: "auto" }}
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); b.onStart(); }}
+    <div
+      ref={containerRef}
+      style={{ position: "fixed", inset: 0, zIndex: 20, touchAction: "none", pointerEvents: "auto" }}
+    >
+      {/* Joystick ring — appears at touch point */}
+      <div ref={stickRing} style={{
+        position: "absolute", width: 104, height: 104, borderRadius: "50%",
+        border: "2px solid rgba(255,255,255,0.25)",
+        background: "rgba(0,0,0,0.18)",
+        opacity: 0, pointerEvents: "none", transition: "opacity 0.12s",
+      }} />
+      {/* Joystick knob */}
+      <div ref={stickKnob} style={{
+        position: "absolute", width: 40, height: 40, borderRadius: "50%",
+        background: "rgba(255,255,255,0.38)",
+        border: "2px solid rgba(255,255,255,0.6)",
+        opacity: 0, pointerEvents: "none", transition: "opacity 0.12s",
+      }} />
+
+      {/* Left hint (faint) */}
+      <div style={{
+        position: "absolute", bottom: 100, left: 24,
+        width: 104, height: 104, borderRadius: "50%",
+        border: "1.5px solid rgba(255,255,255,0.1)",
+        pointerEvents: "none",
+      }} />
+
+      {/* Right-side action buttons */}
+      {btns.map((b, i) => (
+        <div key={i} style={{
+          position: "absolute", bottom: b.bottom, right: b.right,
+          width: b.size, height: b.size, borderRadius: "50%",
+          background: b.bg, border: "2px solid rgba(255,255,255,0.3)",
+          color: "#fff", fontSize: b.fz,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          touchAction: "none", userSelect: "none", WebkitUserSelect: "none",
+          cursor: "pointer",
+        }}
+          onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); b.onStart(); }}
           onPointerUp={() => b.onEnd()}
           onPointerLeave={() => b.onEnd()}
         >

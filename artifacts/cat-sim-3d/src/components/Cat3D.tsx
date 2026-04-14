@@ -68,6 +68,11 @@ export function Cat3D({
   const pawGrabbing   = useRef(false);
   const pawEscCount   = useRef(0);
 
+  // Multi-jump
+  const jumpCount     = useRef(0);   // total jumps in this airborne period (1 = first jump used)
+  const wasGrounded   = useRef(true);
+  const isLevitating  = useRef(false);
+
   // Class-specific
   const stealthTime    = useRef(0);      // predator: seconds crouching
   const stealthOpacity = useRef(1);      // predator: current opacity
@@ -126,7 +131,8 @@ export function Cat3D({
       if (input.backward) { nx -= Math.sin(rotation.current) * spd * 0.42 * delta; nz -= Math.cos(rotation.current) * spd * 0.42 * delta; }
       rb.setTranslation({ x: nx, y: SWIM_TARGET, z: nz }, true);
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      catRef.current.position.set(nx, SWIM_TARGET - 0.7 * scale, nz);
+      // Sink cat so only head pokes above water surface (y=0.18)
+      catRef.current.position.set(nx, 0.18 - 1.05 * scale, nz);
       catRef.current.rotation.y = rotation.current;
 
       // Swim sound
@@ -147,8 +153,20 @@ export function Cat3D({
       if (input.forward)  { vx = Math.sin(rotation.current) * speed; vz = Math.cos(rotation.current) * speed; }
       if (input.backward) { vx = -Math.sin(rotation.current) * speed * 0.45; vz = -Math.cos(rotation.current) * speed * 0.45; }
 
-      // Paw grab: hold jump while airborne
-      if (!isGrounded && input.jump) {
+      // Landing detection
+      const nowGrounded = isGrounded;
+      if (nowGrounded && !wasGrounded.current) {
+        sounds.land();
+        jumpCount.current = 0;
+        isLevitating.current = false;
+      }
+      wasGrounded.current = nowGrounded;
+
+      // Max extra air jumps per class (on top of the ground jump)
+      const MAX_AIR = catClass === "pharacat" ? 2 : catClass === "predator" ? 1 : 0;
+
+      // Paw grab: hold jump while airborne after all jumps used
+      if (!isGrounded && input.jump && jumpCount.current > MAX_AIR) {
         jumpHeldTime.current += delta;
         if (jumpHeldTime.current > 0.42 && !pawGrabbing.current) {
           pawGrabbing.current = true;
@@ -168,6 +186,10 @@ export function Cat3D({
         }
       }
 
+      let finalVy = vel.y;
+      let finalVx = vx;
+      let finalVz = vz;
+
       if (pawGrabbing.current) {
         rb.setLinvel({ x: 0, y: -0.1, z: 0 }, true);
         if (input.jump && !input.jumpConsumed) {
@@ -182,16 +204,41 @@ export function Cat3D({
             onPawsChange?.(false, 0);
           }
         }
-      } else if (input.jump && !input.jumpConsumed && isGrounded) {
-        const jf = isSneaking ? SNEAK_JUMP : JUMP_FORCE;
-        rb.setLinvel({ x: vx, y: jf, z: vz }, true);
-        input.jumpConsumed = true;
-        jumpCooldown.current = 0.28;
-        isGrooming.current = false;
-        idleTime.current = 0;
-        jumpHeldTime.current = 0;
+      } else if (input.jump && !input.jumpConsumed) {
+        if (isGrounded) {
+          // Ground jump
+          finalVy = isSneaking ? SNEAK_JUMP : JUMP_FORCE;
+          input.jumpConsumed = true;
+          jumpCooldown.current = 0.28;
+          jumpCount.current = 1;
+          isGrooming.current = false;
+          idleTime.current = 0;
+          jumpHeldTime.current = 0;
+          sounds.jump();
+          rb.setLinvel({ x: finalVx, y: finalVy, z: finalVz }, true);
+        } else if (jumpCount.current > 0 && jumpCount.current <= MAX_AIR) {
+          // Air jump — can dramatically change direction with current input
+          finalVy = JUMP_FORCE * (catClass === "pharacat" ? 0.88 : 0.9);
+          if (input.forward)       { finalVx = Math.sin(rotation.current) * CAT_SPEED * classMult; finalVz = Math.cos(rotation.current) * CAT_SPEED * classMult; }
+          else if (input.backward) { finalVx = -Math.sin(rotation.current) * CAT_SPEED * 0.8 * classMult; finalVz = -Math.cos(rotation.current) * CAT_SPEED * 0.8 * classMult; }
+          input.jumpConsumed = true;
+          jumpCooldown.current = 0.2;
+          jumpCount.current++;
+          jumpHeldTime.current = 0;
+          sounds.airJump();
+          rb.setLinvel({ x: finalVx, y: finalVy, z: finalVz }, true);
+        } else {
+          // No more jumps available — apply normal velocity
+          rb.setLinvel({ x: finalVx, y: finalVy, z: finalVz }, true);
+        }
+      } else if (catClass === "alchemist" && !isGrounded && input.jump && jumpCount.current >= 1) {
+        // Alchemist levitate: hold jump in air to slow fall and drift upward gently
+        isLevitating.current = true;
+        const levVy = Math.min(vel.y + 14 * delta, 1.8);
+        rb.setLinvel({ x: finalVx, y: levVy, z: finalVz }, true);
       } else {
-        rb.setLinvel({ x: vx, y: vel.y, z: vz }, true);
+        if (!isGrounded && isLevitating.current && catClass === "alchemist") isLevitating.current = false;
+        rb.setLinvel({ x: finalVx, y: finalVy, z: finalVz }, true);
       }
 
       // Predator stealth — crouch 3s → fade to 10% opacity
@@ -243,6 +290,7 @@ export function Cat3D({
 
     if (input.attack && !input.attackConsumed && attackTime.current <= 0 && catClass !== "pharacat") {
       attackTime.current = ATTACK_DURATION;
+      input.attack = false;       // consumed — clear so button press doesn't re-fire
       input.attackConsumed = true;
       sounds.attack();
       if (attackType !== "paw" && onAttackFired && catRef.current) {
@@ -346,13 +394,16 @@ export function Cat3D({
     if (pawFLRef.current && pawFRRef.current) {
       if (isAttacking && attackType === "paw") {
         const t = 1 - attackTime.current / ATTACK_DURATION;
-        const ext = Math.sin(t * Math.PI) * 0.85;
+        // Bigger, more dramatic paw swipe
+        const ext = Math.sin(t * Math.PI) * 1.6;
         pawFLRef.current.position.z = 0.5 + ext;
-        pawFLRef.current.position.y = 0.38 + ext * 0.45;
-        pawFLRef.current.rotation.x = -ext * 1.4;
-        pawFRRef.current.position.z = 0.5 + ext * 0.75;
-        pawFRRef.current.position.y = 0.38 + ext * 0.35;
-        pawFRRef.current.rotation.x = -ext * 1.1;
+        pawFLRef.current.position.y = 0.55 + ext * 0.7;
+        pawFLRef.current.position.x = -0.35 - ext * 0.2;
+        pawFLRef.current.rotation.x = -ext * 2.0;
+        pawFRRef.current.position.z = 0.5 + ext * 0.85;
+        pawFRRef.current.position.y = 0.55 + ext * 0.55;
+        pawFRRef.current.position.x = 0.35 + ext * 0.15;
+        pawFRRef.current.rotation.x = -ext * 1.7;
       } else if (isGrooming.current) {
         const gt = groomTime.current;
         const gp = Math.floor(gt / 1.5) % 4;
@@ -366,9 +417,11 @@ export function Cat3D({
           pawFRRef.current.position.y = 0.38; pawFRRef.current.position.z = 0.5; pawFRRef.current.rotation.x = -swing;
         }
       } else {
+        pawFLRef.current.position.x  = THREE.MathUtils.lerp(pawFLRef.current.position.x, -0.35, 0.15);
         pawFLRef.current.position.y  = THREE.MathUtils.lerp(pawFLRef.current.position.y, 0.38, 0.15);
         pawFLRef.current.position.z  = THREE.MathUtils.lerp(pawFLRef.current.position.z, 0.5, 0.15);
         pawFLRef.current.rotation.x  = swing;
+        pawFRRef.current.position.x  = THREE.MathUtils.lerp(pawFRRef.current.position.x, 0.35, 0.15);
         pawFRRef.current.position.y  = THREE.MathUtils.lerp(pawFRRef.current.position.y, 0.38, 0.15);
         pawFRRef.current.position.z  = THREE.MathUtils.lerp(pawFRRef.current.position.z, 0.5, 0.15);
         pawFRRef.current.rotation.x  = -swing;
@@ -398,7 +451,7 @@ export function Cat3D({
   return (
     <>
       <RigidBody ref={rbRef} position={[0, 5, 0]} type="dynamic" lockRotations
-        friction={0.6} restitution={0} linearDamping={5} gravityScale={2}>
+        friction={0.6} restitution={0} linearDamping={0.4} gravityScale={1}>
         <CapsuleCollider args={[0.45 * scale, 0.55 * scale]} />
       </RigidBody>
 

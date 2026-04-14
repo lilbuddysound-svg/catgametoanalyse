@@ -285,9 +285,9 @@ export default function App() {
       hpRef.current = Math.min(100, hpRef.current + 18);
       setHp(Math.round(hpRef.current));
     } else {
+      // Set attack; Cat3D will clear input.attack once consumed (no timeout race condition)
       input.attack = true;
       input.attackConsumed = false;
-      setTimeout(() => { input.attack = false; }, 60);
     }
   }, []);
 

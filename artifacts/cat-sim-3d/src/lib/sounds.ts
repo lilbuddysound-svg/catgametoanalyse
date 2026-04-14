@@ -14,11 +14,57 @@ class SoundManager {
       const gain = ctx.createGain();
       osc.connect(gain); gain.connect(ctx.destination);
       osc.type = "sine";
-      osc.frequency.setValueAtTime(90, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(28, ctx.currentTime + 0.09);
+      osc.frequency.setValueAtTime(75, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(22, ctx.currentTime + 0.08);
+      // Much softer gain
+      gain.gain.setValueAtTime(0.045, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+      osc.start(); osc.stop(ctx.currentTime + 0.08);
+    } catch { /* ignore */ }
+  }
+
+  jump() {
+    try {
+      const ctx = this.getCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = "sine";
+      // Rising chirp — light, upward
+      osc.frequency.setValueAtTime(280, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(680, ctx.currentTime + 0.12);
       gain.gain.setValueAtTime(0.13, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
-      osc.start(); osc.stop(ctx.currentTime + 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+      osc.start(); osc.stop(ctx.currentTime + 0.18);
+    } catch { /* ignore */ }
+  }
+
+  land() {
+    try {
+      const ctx = this.getCtx();
+      // Low thud via noise burst + quick sub-bass
+      const bufLen = Math.floor(ctx.sampleRate * 0.12);
+      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const flt = ctx.createBiquadFilter(); flt.type = "lowpass"; flt.frequency.value = 180;
+      const gain = ctx.createGain();
+      src.connect(flt); flt.connect(gain); gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.35, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      src.start();
+
+      // Short sub-bass thud underneath
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.connect(subGain); subGain.connect(ctx.destination);
+      sub.type = "sine";
+      sub.frequency.setValueAtTime(90, ctx.currentTime);
+      sub.frequency.exponentialRampToValueAtTime(22, ctx.currentTime + 0.1);
+      subGain.gain.setValueAtTime(0.28, ctx.currentTime);
+      subGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+      sub.start(); sub.stop(ctx.currentTime + 0.1);
     } catch { /* ignore */ }
   }
 
@@ -35,7 +81,7 @@ class SoundManager {
       flt.type = "lowpass"; flt.frequency.value = 700;
       const gain = ctx.createGain();
       src.connect(flt); flt.connect(gain); gain.connect(ctx.destination);
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
       src.start();
     } catch { /* ignore */ }
@@ -107,6 +153,21 @@ class SoundManager {
         osc.start(ctx.currentTime + i * 0.04);
         osc.stop(ctx.currentTime + i * 0.04 + 0.12);
       }
+    } catch { /* ignore */ }
+  }
+
+  airJump() {
+    try {
+      const ctx = this.getCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(420, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(900, ctx.currentTime + 0.09);
+      gain.gain.setValueAtTime(0.1, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
+      osc.start(); osc.stop(ctx.currentTime + 0.14);
     } catch { /* ignore */ }
   }
 }

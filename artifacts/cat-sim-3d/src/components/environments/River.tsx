@@ -27,7 +27,7 @@ export function River({ tileX, tileZ, offsetX, offsetZ }: Props) {
   }));
 
   const bankColor  = "#8a7a5a";
-  const waterColor = "#2e6fa0";
+  const waterColor = "#6db8e0";
   const reedColor  = "#6a8a40";
   const half       = 75;
 

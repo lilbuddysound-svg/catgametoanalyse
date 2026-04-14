@@ -128,7 +128,7 @@ function SceneEnvironment({
   const curSunC = useRef(new THREE.Color(biome.sunColor));
   const curFogN = useRef(biome.fogNear); const curFogF = useRef(biome.fogFar);
   const curAmbI = useRef(biome.ambientIntensity); const curSunI = useRef(biome.sunIntensity);
-  const curGrav = useRef(-30 * variant.gravityMultiplier);
+  const curGrav = useRef(-22 * variant.gravityMultiplier);
 
   const tgtSky  = useRef(new THREE.Color(biome.sky));
   const tgtFogC = useRef(new THREE.Color(biome.fogColor));
@@ -137,7 +137,7 @@ function SceneEnvironment({
   const tgtFogN = useRef(biome.fogNear * variant.fogMultiplier);
   const tgtFogF = useRef(biome.fogFar  * variant.fogMultiplier);
   const tgtAmbI = useRef(biome.ambientIntensity); const tgtSunI = useRef(biome.sunIntensity);
-  const tgtGrav = useRef(-30 * variant.gravityMultiplier);
+  const tgtGrav = useRef(-22 * variant.gravityMultiplier);
 
   const dayTime    = useRef(variant.dayTimeOffset ?? 8);
   const updateTick = useRef(0);
@@ -148,7 +148,7 @@ function SceneEnvironment({
     tgtFogN.current = biome.fogNear * variant.fogMultiplier;
     tgtFogF.current = biome.fogFar  * variant.fogMultiplier;
     tgtAmbI.current = biome.ambientIntensity; tgtSunI.current = biome.sunIntensity;
-    tgtGrav.current = -30 * variant.gravityMultiplier;
+    tgtGrav.current = -22 * variant.gravityMultiplier;
   }, [biome, variant]);
 
   useEffect(() => {
@@ -312,7 +312,7 @@ function Scene({
 
   return (
     <>
-      <Physics gravity={[0, -30, 0]} timeStep="vary">
+      <Physics gravity={[0, -22, 0]} timeStep="vary">
         <SceneEnvironment biome={biome} variant={currentVariant} onTimeUpdate={onTimeUpdate} />
         <WeatherSystem weather={currentVariant.weather} />
         <CuboidCollider args={[8000, 1, 8000]} position={[0, -5, 0]} />
@@ -466,7 +466,7 @@ export function World3D({
   }, [onTileChange, getCurrentTile, getOSMMap, onOpenShop]);
 
   return (
-    <Canvas shadows dpr={1} camera={{ fov: 65, near: 0.3, far: 500 }} gl={{ powerPreference: "high-performance", antialias: false }} style={{ position: "fixed", inset: 0 }}>
+    <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={1} camera={{ fov: 65, near: 0.3, far: 500 }} gl={{ powerPreference: "high-performance", antialias: false }} style={{ position: "fixed", inset: 0 }}>
       <Scene
         catRef={catRef} visitedTiles={visitedTiles}
         currentTileX={currentTile.x} currentTileZ={currentTile.z}
