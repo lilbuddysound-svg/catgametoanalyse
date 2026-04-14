@@ -8,9 +8,10 @@ interface GameCanvasProps {
   catPhoto: string | null;
   isTransformed: boolean;
   level: number;
+  visitedTiles: Set<string>;
 }
 
-export default function GameCanvas({ gameState, catPhoto, isTransformed, level }: GameCanvasProps) {
+export default function GameCanvas({ gameState, catPhoto, isTransformed, level, visitedTiles }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const catImageRef = useRef<HTMLImageElement | null>(null);
 
@@ -60,7 +61,20 @@ export default function GameCanvas({ gameState, catPhoto, isTransformed, level }
         if (screenX > w + TILE_PX || screenY > h + TILE_PX || screenX < -TILE_PX || screenY < -TILE_PX) continue;
 
         const isHome = gx === gameState.homeGridX && gy === gameState.homeGridY;
+        const isCurrent = dx === 0 && dy === 0;
+        const tileKey = `${gx}:${gy}`;
+        const isVisited = visitedTiles.has(tileKey);
+
         renderTile(ctx, gx, gy, screenX, screenY, isHome);
+
+        if (!isCurrent && !isVisited) {
+          const dist = Math.max(Math.abs(dx), Math.abs(dy));
+          const opacity = dist === 1 ? 0.72 : 0.88;
+          ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
+          ctx.fillRect(screenX, screenY, TILE_PX, TILE_PX);
+          ctx.fillStyle = "rgba(100, 80, 120, 0.2)";
+          ctx.fillRect(screenX, screenY, TILE_PX, TILE_PX);
+        }
       }
     }
 
@@ -77,12 +91,13 @@ export default function GameCanvas({ gameState, catPhoto, isTransformed, level }
 
     renderMinimap(ctx, w - 110, 10, 100, 100, gameState.catGridX, gameState.catGridY, gameState.homeGridX, gameState.homeGridY, 8);
 
+    const biomeName = getBiomeForGrid(gameState.catGridX, gameState.catGridY).replace(/_/g, " ");
     ctx.fillStyle = "rgba(0,0,0,0.5)";
-    ctx.fillRect(10, h - 30, 160, 22);
+    ctx.fillRect(10, h - 30, 180, 22);
     ctx.fillStyle = "#fff";
     ctx.font = "12px Nunito, sans-serif";
-    ctx.fillText(`Tile: ${gameState.catGridX}, ${gameState.catGridY}  |  ${getBiomeForGrid(gameState.catGridX, gameState.catGridY).replace(/_/g, " ")}`, 16, h - 14);
-  }, [gameState, isTransformed]);
+    ctx.fillText(`${biomeName}  •  ${gameState.catGridX}, ${gameState.catGridY}`, 16, h - 14);
+  }, [gameState, isTransformed, visitedTiles]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

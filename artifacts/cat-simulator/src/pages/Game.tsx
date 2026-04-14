@@ -6,13 +6,12 @@ import {
   useAddXp,
   useGenerateTile,
   useStartSession,
-  useEndSession,
   useRecoverCat,
   useGetCatStats,
   getGetCatQueryKey,
   getGetCatStatsQueryKey,
 } from "@workspace/api-client-react";
-import { latLngToGrid, TILE_PX } from "@/lib/game-engine";
+import { latLngToGrid } from "@/lib/game-engine";
 import { useGameState } from "@/hooks/useGameState";
 import GameCanvas from "@/components/GameCanvas";
 import Joystick from "@/components/Joystick";
@@ -36,6 +35,7 @@ export default function Game() {
   const [showStats, setShowStats] = useState(false);
   const [showTransformation, setShowTransformation] = useState(false);
   const [gpsPosition, setGpsPosition] = useState<{ lat: number; lng: number } | null>(null);
+  const [visitedTiles, setVisitedTiles] = useState<Set<string>>(new Set());
   const prevLevelRef = useRef(0);
 
   const queryClient = useQueryClient();
@@ -43,7 +43,6 @@ export default function Game() {
   const addXpMutation = useAddXp();
   const generateTileMutation = useGenerateTile();
   const startSessionMutation = useStartSession();
-  const endSessionMutation = useEndSession();
   const recoverCatMutation = useRecoverCat();
 
   const { data: catData } = useGetCat(catId ?? 0, {
@@ -79,6 +78,9 @@ export default function Game() {
     if (catId && gpsPosition && !sessionId) {
       const grid = latLngToGrid(gpsPosition.lat, gpsPosition.lng);
       setHomeGrid(grid);
+
+      const homeKey = `${grid.gridLat}:${grid.gridLng}`;
+      setVisitedTiles(new Set([homeKey]));
 
       startSessionMutation.mutate(
         {
@@ -127,6 +129,12 @@ export default function Game() {
     const tileKey = `${gameState.catGridX}:${gameState.catGridY}`;
     if (tileKey !== lastTileRef.current) {
       lastTileRef.current = tileKey;
+
+      setVisitedTiles(prev => {
+        const next = new Set(prev);
+        next.add(tileKey);
+        return next;
+      });
 
       generateTileMutation.mutate({
         data: {
@@ -225,30 +233,6 @@ export default function Game() {
     );
   }, []);
 
-  const handleGoHome = useCallback(() => {
-    const { homeGridX, homeGridY } = gameState;
-    const targetX = 0;
-    const targetY = 0;
-
-    const dx = targetX - gameState.catPosition.x;
-    const dy = targetY - gameState.catPosition.y;
-    const steps = Math.max(Math.abs(dx), Math.abs(dy)) / 4;
-
-    let step = 0;
-    const moveHome = () => {
-      if (step >= steps) {
-        stopMoving();
-        return;
-      }
-      step++;
-      const normDx = dx !== 0 ? dx / Math.abs(dx) : 0;
-      const normDy = dy !== 0 ? dy / Math.abs(dy) : 0;
-      moveCat(normDx, normDy, (catData?.speed ?? 1) * 2);
-      requestAnimationFrame(moveHome);
-    };
-    moveHome();
-  }, [gameState, catData?.speed, moveCat, stopMoving]);
-
   const handleRecover = useCallback(() => {
     if (!sessionId) return;
     recoverCatMutation.mutate(
@@ -318,6 +302,7 @@ export default function Game() {
         catPhoto={catPhoto}
         isTransformed={catData.isTransformed}
         level={catData.level}
+        visitedTiles={visitedTiles}
       />
 
       <HUD
@@ -327,7 +312,6 @@ export default function Game() {
         xpToNext={catData.xpToNext}
         isTransformed={catData.isTransformed}
         gameState={gameState}
-        onGoHome={handleGoHome}
         onShowStats={() => setShowStats(true)}
       />
 

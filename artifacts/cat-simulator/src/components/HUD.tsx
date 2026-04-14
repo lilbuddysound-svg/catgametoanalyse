@@ -8,11 +8,10 @@ interface HUDProps {
   xpToNext: number;
   isTransformed: boolean;
   gameState: GameState;
-  onGoHome: () => void;
   onShowStats: () => void;
 }
 
-export default function HUD({ catName, level, xp, xpToNext, isTransformed, gameState, onGoHome, onShowStats }: HUDProps) {
+export default function HUD({ catName, level, xp, xpToNext, isTransformed, gameState, onShowStats }: HUDProps) {
   const atHome = isAtHome(gameState.catGridX, gameState.catGridY, gameState.homeGridX, gameState.homeGridY);
   const xpPercent = xpToNext > 0 ? (xp / xpToNext) * 100 : 100;
 
@@ -42,7 +41,7 @@ export default function HUD({ catName, level, xp, xpToNext, isTransformed, gameS
           </div>
 
           <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 4, fontFamily: "Nunito, sans-serif" }}>
-            Level {level}{isTransformed ? " (Transformed!)" : ""} {level < 10 ? `- ${xp}/${xpToNext} XP` : "- MAX"}
+            Level {level}{isTransformed ? " (Transformed!)" : ""} {level < 10 ? `— ${xp}/${xpToNext} XP` : "— MAX"}
           </div>
 
           <div style={{
@@ -74,7 +73,7 @@ export default function HUD({ catName, level, xp, xpToNext, isTransformed, gameS
               fontFamily: "Nunito, sans-serif",
             }}>
               <span style={{ fontSize: 14 }}>{"\uD83C\uDFE0"}</span>
-              Away from home - return before leaving!
+              Away from home — return before leaving!
             </div>
           )}
 
@@ -110,24 +109,6 @@ export default function HUD({ catName, level, xp, xpToNext, isTransformed, gameS
           >
             Stats
           </button>
-          {!atHome && (
-            <button
-              onClick={onGoHome}
-              style={{
-                background: "rgba(255,165,0,0.8)",
-                border: "none",
-                borderRadius: 12,
-                padding: "8px 14px",
-                color: "#fff",
-                fontSize: 13,
-                cursor: "pointer",
-                fontWeight: "bold",
-                fontFamily: "Nunito, sans-serif",
-              }}
-            >
-              Go Home
-            </button>
-          )}
         </div>
       </div>
     </div>
