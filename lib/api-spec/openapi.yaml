@@ -3,13 +3,19 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Cat Simulator API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: cats
+    description: Cat profile operations
+  - name: tiles
+    description: MasterMap tile operations
+  - name: sessions
+    description: Game session operations
 paths:
   /healthz:
     get:
@@ -24,6 +30,245 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /cats:
+    post:
+      operationId: createCat
+      tags: [cats]
+      summary: Create a new cat profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCatBody"
+      responses:
+        "201":
+          description: Cat created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cat"
+  /cats/{id}:
+    get:
+      operationId: getCat
+      tags: [cats]
+      summary: Get cat by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Cat found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cat"
+        "404":
+          description: Cat not found
+    patch:
+      operationId: updateCat
+      tags: [cats]
+      summary: Update cat profile
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCatBody"
+      responses:
+        "200":
+          description: Cat updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cat"
+  /cats/{id}/add-xp:
+    post:
+      operationId: addXp
+      tags: [cats]
+      summary: Add XP to a cat
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddXpBody"
+      responses:
+        "200":
+          description: XP added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cat"
+  /tiles:
+    get:
+      operationId: getTiles
+      tags: [tiles]
+      summary: Get tiles in a bounding box
+      parameters:
+        - name: minLat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: maxLat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: minLng
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: maxLng
+          in: query
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Tiles in bounding box
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tile"
+    post:
+      operationId: generateTile
+      tags: [tiles]
+      summary: Generate a new tile at given coordinates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateTileBody"
+      responses:
+        "200":
+          description: Tile already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tile"
+        "201":
+          description: Tile generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tile"
+  /sessions:
+    post:
+      operationId: startSession
+      tags: [sessions]
+      summary: Start a new game session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartSessionBody"
+      responses:
+        "201":
+          description: Session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSession"
+  /sessions/{id}:
+    get:
+      operationId: getSession
+      tags: [sessions]
+      summary: Get session details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Session found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSession"
+  /sessions/{id}/end:
+    post:
+      operationId: endSession
+      tags: [sessions]
+      summary: End a game session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndSessionBody"
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSession"
+  /sessions/{id}/recover:
+    post:
+      operationId: recoverCat
+      tags: [sessions]
+      summary: Recover a lost cat
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Cat recovered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSession"
+  /stats/{catId}:
+    get:
+      operationId: getCatStats
+      tags: [cats]
+      summary: Get cat stats summary
+      parameters:
+        - name: catId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Stats summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatStats"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +278,193 @@ components:
           type: string
       required:
         - status
-
+    Cat:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        photoUrl:
+          type: string
+        level:
+          type: integer
+        xp:
+          type: integer
+        xpToNext:
+          type: integer
+        speed:
+          type: number
+        jumpHeight:
+          type: number
+        isTransformed:
+          type: boolean
+        personalityType:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - photoUrl
+        - level
+        - xp
+        - xpToNext
+        - speed
+        - jumpHeight
+        - isTransformed
+        - personalityType
+        - createdAt
+    CreateCatBody:
+      type: object
+      properties:
+        name:
+          type: string
+        photoUrl:
+          type: string
+      required:
+        - name
+        - photoUrl
+    UpdateCatBody:
+      type: object
+      properties:
+        name:
+          type: string
+        photoUrl:
+          type: string
+        personalityType:
+          type: string
+    AddXpBody:
+      type: object
+      properties:
+        amount:
+          type: integer
+      required:
+        - amount
+    Tile:
+      type: object
+      properties:
+        id:
+          type: integer
+        gridLat:
+          type: integer
+        gridLng:
+          type: integer
+        biome:
+          type: string
+        seed:
+          type: integer
+        features:
+          type: string
+        generatedBy:
+          type: ["integer", "null"]
+        generatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - gridLat
+        - gridLng
+        - biome
+        - seed
+        - features
+        - generatedAt
+    GenerateTileBody:
+      type: object
+      properties:
+        gridLat:
+          type: integer
+        gridLng:
+          type: integer
+        catId:
+          type: integer
+      required:
+        - gridLat
+        - gridLng
+    StartSessionBody:
+      type: object
+      properties:
+        catId:
+          type: integer
+        homeLat:
+          type: number
+        homeLng:
+          type: number
+        homeGridLat:
+          type: integer
+        homeGridLng:
+          type: integer
+      required:
+        - catId
+        - homeLat
+        - homeLng
+        - homeGridLat
+        - homeGridLng
+    EndSessionBody:
+      type: object
+      properties:
+        isAtHome:
+          type: boolean
+      required:
+        - isAtHome
+    GameSession:
+      type: object
+      properties:
+        id:
+          type: integer
+        catId:
+          type: integer
+        homeLat:
+          type: number
+        homeLng:
+          type: number
+        homeGridLat:
+          type: integer
+        homeGridLng:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: ["string", "null"]
+          format: date-time
+        leftHomeAt:
+          type: ["string", "null"]
+          format: date-time
+        isLost:
+          type: boolean
+        recoveredAt:
+          type: ["string", "null"]
+          format: date-time
+      required:
+        - id
+        - catId
+        - homeLat
+        - homeLng
+        - homeGridLat
+        - homeGridLng
+        - startedAt
+        - isLost
+    CatStats:
+      type: object
+      properties:
+        totalTilesExplored:
+          type: integer
+        totalSessions:
+          type: integer
+        totalXpEarned:
+          type: integer
+        timesLost:
+          type: integer
+        currentLevel:
+          type: integer
+        isTransformed:
+          type: boolean
+      required:
+        - totalTilesExplored
+        - totalSessions
+        - totalXpEarned
+        - timesLost
+        - currentLevel
+        - isTransformed

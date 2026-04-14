@@ -1,0 +1,118 @@
+**Cat Simulator – Persistent Geolocated Cat Exploration RPG**  
+**Game Specification Document**  
+**Version: 1.2 (AI App Maker)**  
+**Date:** April 2026  
+
+### Executive Summary (for Investors)
+Cat Simulator is a free-to-play, cross-platform (iOS, Android, web) geolocated RPG where players become their own real cat in a shared, persistent world. Players upload a photo of their cat; it becomes the 3rd-person avatar. The game creates a living MasterMap: the first player to reach any GPS tile permanently generates and saves a unique, cool environment. Future players see the exact same tile forever.  
+
+Movement is fully virtual/digital after spawn (players sit on the sofa and control the cat via touch/joystick). Core loop: spawn as a small kitty at your current GPS, explore, level up, return to your personal kitty house before closing the app. Soft “cat care” risk adds emotional stakes without frustration.  
+
+Monetization: small non-intrusive banner ads only + optional rewarded videos (transparent, 100 % policy-compliant).  
+Budget reality: €200 covers only store releases. Build must use 100 % free tools (Unity Personal or Godot 4 + Firebase free tier). Scope is ambitious — MVP must be delivered first or the project will not ship.  
+Market hook: cat lovers + persistent user-generated world + tamagotchi-style care = high retention and viral potential. Realistic first-year revenue depends on player volume and ad fill rates.
+
+### 1. Core Concept & High-Level Overview
+**Tagline:** Be your cat. Shape the world. Come home.  
+
+Players upload a real photo of their own cat → it becomes the controllable 3rd-person avatar (small kitty at start). The game spawns the player at their current real GPS location. On first spawn, a small personal “kitty house” is automatically placed on that exact tile. This kitty house is the player’s temporary home base for the entire session (until the app is fully closed).  
+
+The shared **MasterMap** is built tile-by-tile: the first visitor to any ~50 m × 50 m GPS tile triggers permanent procedural generation. Every future player sees the identical fixed version. Generation is seeded by exact latitude/longitude + first-visitor timestamp.  
+
+World style: seamless mix of anything cool and interesting — realistic streets, anime realms, Pokémon/Naruto-inspired areas, sci-fi pockets, horror corners, utopias, golden cities, shopping centres, enchanted forests, mountains, fields, or any other imaginative elements. Always guarantees “something cool within 200 m”. Higher density in cities, lighter but still rewarding in remote areas. No fixed post-apocalyptic theme.
+
+**Core fantasy:** You are your real cat exploring a secret layered version of Earth that only cats can see.  
+
+**Platforms:** iOS, Android, web browsers (progress synced via account).  
+**Monetization:** Completely free-to-play. Small non-intrusive banner ads only.  
+**Tone:** Cute, whimsical, adventurous, with light emotional stakes.
+
+### 2. Core Gameplay Loop
+1. Log in → upload/select real cat photo → avatar created as small kitty (photo face-mapped and rigged).  
+2. Spawn at current real GPS position in 3rd-person camera. A small personal kitty house is automatically placed on the spawn tile — this is your home base for the session.  
+3. Explore the virtual world digitally: touch/joystick controls to walk, run, and jump.  
+4. Reach new tiles → environment auto-generates on first visit and saves forever to MasterMap.  
+5. Collect XP, level up, interact with environment, collectibles, quests, and nearby cats.  
+6. Before closing the app, you MUST return to your personal kitty house on the home tile.  
+7. If you close the app while away from home and do not log back in within 30 minutes, the Cat Care Protocol triggers (see section 6).  
+8. Gain levels → spend points on abilities and personality. At level 10 the small kitty transforms into a bigger, more powerful cat (first major visual/power upgrade).  
+9. Proximity emoji chat with other cats <100 m away.  
+
+**Movement rules (current version – MVP)**  
+- Levels 1–10 only: start extremely slow (tiny kitty movement), gradually improve to jog + basic jump.  
+- Later free updates (post-MVP): levels become uncapped. At level 20+ unlock mega jumps/super-jumps (e.g. 500 m), limited flying/gliding (level 30), teleport to favourite spots (level 40+ with cooldowns). All movement remains virtual/digital.
+
+### 3. World Generation & MasterMap (Critical Feature)
+- Tile size: ~50 m × 50 m GPS grid.  
+- First visitor triggers server-side procedural generation (seeded by lat/long + timestamp).  
+- Generation rules: always something cool and interesting within 200 m; denser content near cities/populated areas; lighter but rewarding in remote zones.  
+- Style blending: seamless transitions between realistic, anime, Pokémon, Naruto, fantasy, sci-fi, horror, utopia, etc.  
+- Once saved, the tile is immutable for all players forever.  
+- Technical note: requires reliable spatial database (Firebase + GeoFire or equivalent) + procedural algorithms.
+
+### 4. Progression & Abilities
+- Current hard cap: level 10 (small kitty stage). Reaching level 10 triggers permanent transformation to bigger kitty with improved visuals, speed, and jump base stats.  
+- Future updates: levels become uncapped with new ability tiers.  
+- Abilities tree (MVP – levels 1-10): speed, jump height, basic combos (pounce, scratch), stealth, cat senses (highlight collectibles).  
+- Personality traits evolve based on playstyle (lazy, adventurous, social, hunter) and affect emotes/dialogue.  
+- Quests: daily location-based (visit X new tiles, find hidden collectible, meet other cats).  
+- Collectibles: shiny objects, lore fragments, future skins.
+
+### 5. Social & Multiplayer
+- Proximity detection: see other cat avatars when <500 m.  
+- Emoji chat bubbles when <100 m.  
+- Favourite spots system (saved locations for future teleport meet-ups).  
+- Future expansions: cat poker minigame inside buildings, shared dens.
+
+### 6. Cat Care / Home & Lost Protocol (Critical Retention Mechanic)
+- Personal kitty house spawns with you on first tile of the session and remains your home until you fully close the app.  
+- You may explore any distance away, but you must physically return to the kitty house tile in-game before closing the app.  
+- If you close the app while away from home: a hidden 30-minute timer starts (measured while app is closed).  
+- If you do not log back in within those 30 minutes, the cat is marked “lost”.  
+- On next login: message appears (“Your cat got lost and was cold/hungry while you were away”).  
+- To recover: perform the search ritual — open and close the app 10 times.  
+- Soft penalty only: no visual gore, optional one-time revive via rewarded ad or simple wait timer. First offence is forgiving.
+
+### 7. Monetization (Legal & Realistic)
+- Small banner ads only — non-intrusive, bottom of screen during idle/exploration (never during active movement).  
+- Optional rewarded video ads (clear opt-in button): “Watch 30-sec video for extra daily quest / speed boost / revive.”  
+- Any “accidental click = reward” mechanic is illegal under Google AdMob, Apple, and FTC rules. Do not implement.
+
+### 8. Visual Style & Art Direction
+- Cat avatar: real cat photo upload → auto-rigged 3D model (small kitty at start, transforms to bigger kitty at level 10).  
+- Environment: vibrant, detailed, alive with particles, dynamic lighting, and seamless style mixing (real + anime + Pokémon + Naruto + fantasy + sci-fi + horror + utopia + anything cool).  
+- UI: clean, cute, cat-themed.
+
+### 9. Technical Requirements & Architecture
+- Recommended engine: Unity (best for GPS, 3D, cross-platform exports) or Godot 4 (fully free).  
+- Backend: Firebase free tier (user accounts, MasterMap tile storage, persistence, basic anti-cheat).  
+- Anti-cheat: basic sanity checks only (no teleporting across tiles instantly in early levels). Movement is virtual, so no real-human walking pace enforcement required.  
+- Privacy: GDPR/CCPA compliant. Clear location permission request + safety warnings.  
+- Battery saver mode mandatory.  
+- Web version: Unity WebGL or Godot HTML5 (core features, reduced graphics possible).  
+
+### 10. Legal, Safety & Compliance
+- Location data used only for gameplay, never sold.  
+- Age rating: 12+.  
+- In-app safety pop-up: “Play safely — do not play while driving or in traffic.”  
+- TOS: “GPS spoofing or abuse may result in permanent ban.”
+
+### 11. MVP Scope (Realistic for €200 Budget)
+**MVP (first deliverable):**  
+- Login + real cat photo upload.  
+- GPS spawn + personal kitty house creation.  
+- Virtual digital movement (slow walk/run/jump as small kitty).  
+- Basic tile generation & permanent MasterMap saving.  
+- Level 1–10 system + transformation at level 10.  
+- Full kitty house + 30-minute Cat Care Protocol (lost cat + 10× open/close ritual).  
+- Small banner ads.  
+- iOS + Android export.  
+
+**Post-MVP free updates roadmap:**  
+- Uncapped levels, mega jumps, flying, teleport.  
+- Full proximity chat, personality system, quests.  
+- Web version.  
+- Skins, minigames, favourite spots.
+
+**Instructions for AI App Maker / Developer:**  
+Use this entire document as the exact specification. Build and deliver the MVP first. Prioritise: (1) reliable MasterMap tile persistence, (2) precise kitty house + Cat Care logic, (3) smooth virtual controls and level-10 transformation. Ask for clarification on only one section at a time.
