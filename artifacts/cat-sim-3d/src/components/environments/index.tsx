@@ -16,13 +16,14 @@ import { JungleTemple } from "./JungleTemple";
 import { CyberpunkBlock } from "./CyberpunkBlock";
 import { Plains } from "./Plains";
 import { Towers } from "./Towers";
+import { River } from "./River";
+import { Sea } from "./Sea";
+import { Urban } from "./Urban";
+import { Park } from "./Park";
 
 interface Props {
   type: TileEnvType;
-  tileX: number;
-  tileZ: number;
-  offsetX: number;
-  offsetZ: number;
+  tileX: number; tileZ: number; offsetX: number; offsetZ: number;
 }
 
 export function EnvironmentObjects({ type, tileX, tileZ, offsetX, offsetZ }: Props) {
@@ -44,6 +45,10 @@ export function EnvironmentObjects({ type, tileX, tileZ, offsetX, offsetZ }: Pro
     case "JUNGLE_TEMPLE":   return <JungleTemple {...p} />;
     case "CYBERPUNK_BLOCK": return <CyberpunkBlock {...p} />;
     case "TOWERS":          return <Towers {...p} />;
+    case "RIVER":           return <River {...p} />;
+    case "SEA":             return <Sea {...p} />;
+    case "URBAN":           return <Urban {...p} />;
+    case "PARK":            return <Park {...p} />;
     case "PLAINS":
     default:                return <Plains {...p} />;
   }

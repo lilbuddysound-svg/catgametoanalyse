@@ -98,6 +98,20 @@ export function SmallProps({ type, tileX, tileZ, offsetX, offsetZ }: Props) {
       const r = rng.range(0.6, 1.3);
       addBall(`dr${i}`, x, z, r, `hsl(${rng.int(0, 12)}, 50%, ${rng.int(22, 40)}%)`, r * r * r * 5);
     }
+    else if (type === "RIVER") {
+      const r = rng.range(0.25, 0.7);
+      addBall(`rv${i}`, x, z, r, `hsl(${rng.int(200, 220)}, 20%, ${rng.int(40, 60)}%)`, r * r * r * 3, 0.15);
+    }
+    else if (type === "SEA") {
+      if (i < 5) {
+        const r = rng.range(0.3, 0.9);
+        addBall(`sea${i}`, x, z, r, `hsl(${rng.int(190, 210)}, 30%, ${rng.int(35, 55)}%)`, r * r * r * 4, 0.2);
+      }
+    }
+    else if (type === "URBAN" || type === "PARK") {
+      const s = rng.range(0.4, 0.9);
+      addBox(`urb${i}`, x, z, s, `hsl(${rng.int(30, 50)}, 10%, ${rng.int(30, 55)}%)`, s * s * s * 2);
+    }
     else {
       const r = rng.range(0.5, 1.2);
       addBall(`df${i}`, x, z, r, "#887766", r * r * r * 3);

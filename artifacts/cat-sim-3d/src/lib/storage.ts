@@ -1,9 +1,9 @@
 import type { TileEnvType } from "./rng";
 
 const TILES_KEY = "catSim3d_tiles";
-const POS_KEY = "catSim3d_pos";
-const CAT_KEY = "catSim3d_cat";
-const GPS_KEY = "catSim3d_gps";
+const POS_KEY   = "catSim3d_pos";
+const CAT_KEY   = "catSim3d_cat";
+const GPS_KEY   = "catSim3d_gps";
 
 export interface GpsOrigin {
   lat: number;
@@ -15,9 +15,7 @@ export function loadGpsOrigin(): GpsOrigin | null {
   try {
     const raw = localStorage.getItem(GPS_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function saveGpsOrigin(gps: GpsOrigin) {
@@ -30,10 +28,7 @@ export interface SavedTile {
 }
 
 export interface SavedPosition {
-  x: number;
-  y: number;
-  z: number;
-  rot: number;
+  x: number; y: number; z: number; rot: number;
 }
 
 export interface CatProfile {
@@ -44,9 +39,7 @@ export function loadTiles(): Record<string, SavedTile> {
   try {
     const raw = localStorage.getItem(TILES_KEY);
     return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+  } catch { return {}; }
 }
 
 export function saveTile(tileX: number, tileZ: number, type: TileEnvType) {
@@ -55,13 +48,19 @@ export function saveTile(tileX: number, tileZ: number, type: TileEnvType) {
   localStorage.setItem(TILES_KEY, JSON.stringify(map));
 }
 
+export function saveTiles(entries: Array<{ tileX: number; tileZ: number; type: TileEnvType }>) {
+  const map = loadTiles();
+  for (const { tileX, tileZ, type } of entries) {
+    map[`${tileX}:${tileZ}`] = { type, visitedAt: Date.now() };
+  }
+  localStorage.setItem(TILES_KEY, JSON.stringify(map));
+}
+
 export function loadPosition(): SavedPosition | null {
   try {
     const raw = localStorage.getItem(POS_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function savePosition(pos: SavedPosition) {
@@ -72,9 +71,7 @@ export function loadCat(): CatProfile | null {
   try {
     const raw = localStorage.getItem(CAT_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function saveCat(cat: CatProfile) {
@@ -86,4 +83,6 @@ export function clearAll() {
   localStorage.removeItem(POS_KEY);
   localStorage.removeItem(CAT_KEY);
   localStorage.removeItem(GPS_KEY);
+  localStorage.removeItem("catSim3d_osmMap");
+  localStorage.removeItem("catSim3d_osmOrigin");
 }

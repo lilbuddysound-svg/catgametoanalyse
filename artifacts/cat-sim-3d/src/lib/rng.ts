@@ -11,15 +11,9 @@ export function makeRng(seed: number) {
       s = (s ^ (s >>> 15)) >>> 0;
       return s / 0xffffffff;
     },
-    range(min: number, max: number): number {
-      return min + this.next() * (max - min);
-    },
-    int(min: number, max: number): number {
-      return Math.floor(this.range(min, max + 1));
-    },
-    pick<T>(arr: T[]): T {
-      return arr[Math.floor(this.next() * arr.length)];
-    },
+    range(min: number, max: number): number { return min + this.next() * (max - min); },
+    int(min: number, max: number): number   { return Math.floor(this.range(min, max + 1)); },
+    pick<T>(arr: T[]): T                    { return arr[Math.floor(this.next() * arr.length)]; },
   };
 }
 
@@ -29,30 +23,18 @@ export function tileRng(tileX: number, tileZ: number) {
 }
 
 export function tileTypeFromCoords(tileX: number, tileZ: number): TileEnvType {
-  const rng = tileRng(tileX, tileZ);
+  const rng   = tileRng(tileX, tileZ);
   const types = Object.keys(TILE_ENV_TYPES) as TileEnvType[];
   if (tileX === 0 && tileZ === 0) return "PLAINS";
   return rng.pick(types);
 }
 
 export type TileEnvType =
-  | "PLAINS"
-  | "FOREST"
-  | "RUINS"
-  | "CASTLE"
-  | "PYRAMID"
-  | "FACTORY"
-  | "SPACE_STATION"
-  | "DRAGON_LAIR"
-  | "CHERRY_ORCHARD"
-  | "VIKING_VILLAGE"
-  | "MUSHROOM_LAND"
-  | "MARKET_BAZAAR"
-  | "PALACE"
-  | "ICE_KINGDOM"
-  | "JUNGLE_TEMPLE"
-  | "CYBERPUNK_BLOCK"
-  | "TOWERS";
+  | "PLAINS" | "FOREST" | "RUINS" | "CASTLE" | "PYRAMID"
+  | "FACTORY" | "SPACE_STATION" | "DRAGON_LAIR" | "CHERRY_ORCHARD"
+  | "VIKING_VILLAGE" | "MUSHROOM_LAND" | "MARKET_BAZAAR" | "PALACE"
+  | "ICE_KINGDOM" | "JUNGLE_TEMPLE" | "CYBERPUNK_BLOCK" | "TOWERS"
+  | "RIVER" | "SEA" | "URBAN" | "PARK";
 
 export const TILE_ENV_TYPES: Record<TileEnvType, { label: string; groundColor: string; fogColor: string }> = {
   PLAINS:          { label: "Open Plains",       groundColor: "#7ec850", fogColor: "#c8e8a0" },
@@ -72,18 +54,16 @@ export const TILE_ENV_TYPES: Record<TileEnvType, { label: string; groundColor: s
   JUNGLE_TEMPLE:   { label: "Jungle Temple",      groundColor: "#1a4a1a", fogColor: "#082008" },
   CYBERPUNK_BLOCK: { label: "Cyberpunk City",     groundColor: "#090912", fogColor: "#080818" },
   TOWERS:          { label: "Tower Gauntlet",     groundColor: "#3a3a4a", fogColor: "#252550" },
+  RIVER:           { label: "River",              groundColor: "#4a6a8a", fogColor: "#80a8c8" },
+  SEA:             { label: "Sea",                groundColor: "#1a3a6a", fogColor: "#2050a8" },
+  URBAN:           { label: "City Block",         groundColor: "#707070", fogColor: "#505060" },
+  PARK:            { label: "City Park",          groundColor: "#6ab04c", fogColor: "#a8d880" },
 };
 
 export interface AtmosphereSettings {
-  sky: string;
-  fogColor: string;
-  fogNear: number;
-  fogFar: number;
-  ambientColor: string;
-  ambientIntensity: number;
-  sunColor: string;
-  sunIntensity: number;
-  hemiGround: string;
+  sky: string; fogColor: string; fogNear: number; fogFar: number;
+  ambientColor: string; ambientIntensity: number;
+  sunColor: string; sunIntensity: number; hemiGround: string;
 }
 
 export const BIOME_ATMOSPHERE: Record<TileEnvType, AtmosphereSettings> = {
@@ -104,6 +84,10 @@ export const BIOME_ATMOSPHERE: Record<TileEnvType, AtmosphereSettings> = {
   JUNGLE_TEMPLE:   { sky: "#040e04", fogColor: "#082008", fogNear: 45,  fogFar: 190, ambientColor: "#20a820", ambientIntensity: 0.35, sunColor: "#80ff40", sunIntensity: 0.7,  hemiGround: "#041404" },
   CYBERPUNK_BLOCK: { sky: "#010108", fogColor: "#080818", fogNear: 30,  fogFar: 180, ambientColor: "#1020c0", ambientIntensity: 0.25, sunColor: "#ff00aa", sunIntensity: 0.4,  hemiGround: "#010110" },
   TOWERS:          { sky: "#1a1a2e", fogColor: "#252550", fogNear: 100, fogFar: 420, ambientColor: "#6040ff", ambientIntensity: 0.4,  sunColor: "#a080ff", sunIntensity: 1.0,  hemiGround: "#0a0820" },
+  RIVER:           { sky: "#6090c8", fogColor: "#80a8d8", fogNear: 180, fogFar: 650, ambientColor: "#90c8e8", ambientIntensity: 0.7,  sunColor: "#ffffff", sunIntensity: 1.6,  hemiGround: "#306888" },
+  SEA:             { sky: "#2050a0", fogColor: "#2050a8", fogNear: 80,  fogFar: 600, ambientColor: "#6090d8", ambientIntensity: 0.55, sunColor: "#ffffff", sunIntensity: 1.8,  hemiGround: "#104080" },
+  URBAN:           { sky: "#808898", fogColor: "#505060", fogNear: 60,  fogFar: 280, ambientColor: "#c0c8d8", ambientIntensity: 0.55, sunColor: "#e8e8f0", sunIntensity: 1.2,  hemiGround: "#303840" },
+  PARK:            { sky: "#78c8e8", fogColor: "#a8e090", fogNear: 200, fogFar: 700, ambientColor: "#c8f0c8", ambientIntensity: 0.7,  sunColor: "#ffffc0", sunIntensity: 1.6,  hemiGround: "#50a040" },
 };
 
 export type WeatherType = "clear" | "fog" | "rain" | "snow" | "storm";
@@ -124,11 +108,11 @@ export function getTileVariant(tileX: number, tileZ: number): TileVariant {
 
   const gv = rng.next();
   let gravityMultiplier: number;
-  if (gv < 0.06)       gravityMultiplier = rng.range(0.08, 0.22);
-  else if (gv < 0.12)  gravityMultiplier = rng.range(1.6, 2.4);
-  else if (gv < 0.28)  gravityMultiplier = rng.range(0.35, 0.65);
-  else if (gv < 0.44)  gravityMultiplier = rng.range(1.1, 1.55);
-  else                 gravityMultiplier = rng.range(0.88, 1.12);
+  if (gv < 0.06)      gravityMultiplier = rng.range(0.08, 0.22);
+  else if (gv < 0.12) gravityMultiplier = rng.range(1.6, 2.4);
+  else if (gv < 0.28) gravityMultiplier = rng.range(0.35, 0.65);
+  else if (gv < 0.44) gravityMultiplier = rng.range(1.1, 1.55);
+  else                gravityMultiplier = rng.range(0.88, 1.12);
 
   const fogMultiplier = rng.range(0.45, 1.8);
 

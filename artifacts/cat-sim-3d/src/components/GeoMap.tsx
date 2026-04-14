@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { TILE_ENV_TYPES, type TileEnvType } from "@/lib/rng";
+import { TILE_ENV_TYPES, TILE_SIZE, type TileEnvType } from "@/lib/rng";
 import { saveGpsOrigin, type GpsOrigin } from "@/lib/storage";
+import { fetchOSMTileMap, saveOSMCache, loadOSMCache } from "@/lib/osm";
 import type { SavedTile } from "@/lib/storage";
 
-const GAME_TILE_M = 50;
+const GAME_TILE_M = TILE_SIZE;
 
 function latLonToGlobalPx(lat: number, lon: number, zoom: number) {
-  const n = 2 ** zoom;
+  const n  = 2 ** zoom;
   const px = (n * (lon + 180)) / 360 * 256;
   const latR = (lat * Math.PI) / 180;
   const py = ((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n * 256;
@@ -29,7 +30,7 @@ function gameTileSizePx(origin: GpsOrigin, zoom: number) {
   const p2 = latLonToGlobalPx(
     origin.lat - GAME_TILE_M / mPerDegLat,
     origin.lon + GAME_TILE_M / mPerDegLon,
-    zoom
+    zoom,
   );
   return { w: Math.abs(p2.px - p1.px), h: Math.abs(p2.py - p1.py) };
 }
@@ -41,10 +42,14 @@ interface Props {
   onClose: () => void;
 }
 
+type OsmStatus = "idle" | "loading" | "done" | "error";
+
 export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Props) {
-  const [origin, setOrigin] = useState<GpsOrigin | null>(null);
+  const [origin, setOrigin]     = useState<GpsOrigin | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"requesting" | "denied" | "ready">("requesting");
-  const [zoom, setZoom] = useState(17);
+  const [osmStatus, setOsmStatus] = useState<OsmStatus>("idle");
+  const [osmTileCount, setOsmTileCount] = useState(0);
+  const [zoom, setZoom]         = useState(16);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const panStart = useRef({ mx: 0, my: 0, ox: 0, oy: 0 });
@@ -52,12 +57,27 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
   const MAP_W = Math.min(window.innerWidth - 48, 700);
   const MAP_H = Math.min(window.innerHeight - 200, 520);
 
-  const requestGps = useCallback(() => {
-    setGpsStatus("requesting");
-    if (!navigator.geolocation) {
-      setGpsStatus("denied");
+  const triggerOSMFetch = useCallback(async (gps: GpsOrigin) => {
+    const cached = loadOSMCache();
+    if (cached) {
+      setOsmStatus("done");
+      setOsmTileCount(cached.map.size);
       return;
     }
+    setOsmStatus("loading");
+    try {
+      const map = await fetchOSMTileMap(gps);
+      saveOSMCache(map, gps);
+      setOsmStatus("done");
+      setOsmTileCount(map.size);
+    } catch {
+      setOsmStatus("error");
+    }
+  }, []);
+
+  const requestGps = useCallback(() => {
+    setGpsStatus("requesting");
+    if (!navigator.geolocation) { setGpsStatus("denied"); return; }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const gps: GpsOrigin = { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -65,11 +85,12 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
         setOrigin(gps);
         setGpsStatus("ready");
         setPanOffset({ x: 0, y: 0 });
+        triggerOSMFetch(gps);
       },
       () => setGpsStatus("denied"),
-      { timeout: 12000, enableHighAccuracy: true }
+      { timeout: 12000, enableHighAccuracy: true },
     );
-  }, []);
+  }, [triggerOSMFetch]);
 
   useEffect(() => { requestGps(); }, [requestGps]);
 
@@ -77,20 +98,14 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
     setIsPanning(true);
     panStart.current = { mx: e.clientX, my: e.clientY, ox: panOffset.x, oy: panOffset.y };
   }, [panOffset]);
-
   const onMouseMove = useCallback((e: React.MouseEvent) => {
     if (!isPanning) return;
-    setPanOffset({
-      x: panStart.current.ox + e.clientX - panStart.current.mx,
-      y: panStart.current.oy + e.clientY - panStart.current.my,
-    });
+    setPanOffset({ x: panStart.current.ox + e.clientX - panStart.current.mx, y: panStart.current.oy + e.clientY - panStart.current.my });
   }, [isPanning]);
-
-  const onMouseUp = useCallback(() => setIsPanning(false), []);
+  const onMouseUp   = useCallback(() => setIsPanning(false), []);
 
   const container: React.CSSProperties = {
-    position: "fixed", inset: 0, zIndex: 50,
-    background: "rgba(0,0,0,0.88)",
+    position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.88)",
     display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
     backdropFilter: "blur(8px)", fontFamily: "'Nunito', sans-serif",
   };
@@ -115,12 +130,9 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
           <div style={{ fontSize: 48, marginBottom: 16 }}>🚫</div>
           <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>Location Access Required</div>
           <div style={{ fontSize: 13, opacity: 0.65, marginBottom: 24, lineHeight: 1.6 }}>
-            The world map needs your real location to show where you are on Earth.
-            Please allow location access in your browser settings and try again.
+            The world map needs your real location to anchor tiles to the real world.
           </div>
-          <button onClick={requestGps} style={{ ...closeBtnStyle, background: "#1a4a2a", marginBottom: 10 }}>
-            Try Again
-          </button>
+          <button onClick={requestGps} style={{ ...closeBtnStyle, background: "#1a4a2a", marginBottom: 10 }}>Try Again</button>
           <br />
           <button onClick={onClose} style={closeBtnStyle}>Close</button>
         </div>
@@ -130,30 +142,28 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
 
   if (!origin) return null;
 
-  const centerLL = gameTileOriginLatLon(currentTileX + 0.5, currentTileZ + 0.5, origin);
-  const centerPx = latLonToGlobalPx(centerLL.lat, centerLL.lon, zoom);
+  const centerLL  = gameTileOriginLatLon(currentTileX + 0.5, currentTileZ + 0.5, origin);
+  const centerPx  = latLonToGlobalPx(centerLL.lat, centerLL.lon, zoom);
   const viewCenterX = centerPx.px + panOffset.x;
   const viewCenterY = centerPx.py + panOffset.y;
-  const viewLeft = viewCenterX - MAP_W / 2;
-  const viewTop = viewCenterY - MAP_H / 2;
-  const tileSz = gameTileSizePx(origin, zoom);
+  const viewLeft  = viewCenterX - MAP_W / 2;
+  const viewTop   = viewCenterY - MAP_H / 2;
+  const tileSz    = gameTileSizePx(origin, zoom);
 
-  const osmMinX = Math.floor(viewLeft / 256);
-  const osmMaxX = Math.ceil((viewLeft + MAP_W) / 256);
-  const osmMinY = Math.floor(viewTop / 256);
-  const osmMaxY = Math.ceil((viewTop + MAP_H) / 256);
-  const maxOsmCoord = 2 ** zoom - 1;
+  const osmMinX = Math.floor(viewLeft / 256), osmMaxX = Math.ceil((viewLeft + MAP_W) / 256);
+  const osmMinY = Math.floor(viewTop  / 256), osmMaxY = Math.ceil((viewTop  + MAP_H) / 256);
+  const maxOSM  = 2 ** zoom - 1;
 
   const osmTiles = [];
   for (let ox = osmMinX; ox <= osmMaxX; ox++) {
     for (let oy = osmMinY; oy <= osmMaxY; oy++) {
-      if (ox < 0 || oy < 0 || ox > maxOsmCoord || oy > maxOsmCoord) continue;
+      if (ox < 0 || oy < 0 || ox > maxOSM || oy > maxOSM) continue;
       osmTiles.push({ osmX: ox, osmY: oy, left: ox * 256 - viewLeft, top: oy * 256 - viewTop });
     }
   }
 
-  const allKeys = Object.keys(visitedTiles);
-  const coords = allKeys.map(k => { const [x, z] = k.split(":").map(Number); return { x, z }; });
+  const allKeys   = Object.keys(visitedTiles);
+  const coords    = allKeys.map(k => { const [x, z] = k.split(":").map(Number); return { x, z }; });
   const minX = coords.length ? Math.min(...coords.map(c => c.x)) - 2 : -2;
   const maxX = coords.length ? Math.max(...coords.map(c => c.x)) + 2 : 2;
   const minZ = coords.length ? Math.min(...coords.map(c => c.z)) - 2 : -2;
@@ -165,20 +175,26 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
       const key = `${tx}:${tz}`;
       const tile = visitedTiles[key];
       const isCurrent = tx === currentTileX && tz === currentTileZ;
-      const isHome = tx === 0 && tz === 0;
+      const isHome    = tx === 0 && tz === 0;
       if (!tile && !isCurrent && !isHome) continue;
       const tileLL = gameTileOriginLatLon(tx, tz, origin);
       const tilePx = latLonToGlobalPx(tileLL.lat, tileLL.lon, zoom);
       overlays.push({
         key, tx, tz,
-        left: tilePx.px - viewLeft,
-        top: tilePx.py - viewTop,
+        left: tilePx.px - viewLeft, top: tilePx.py - viewTop,
         w: tileSz.w, h: tileSz.h,
         color: tile ? (TILE_ENV_TYPES[tile.type as TileEnvType]?.groundColor ?? "#444") : "#444",
         isCurrent, isHome,
       });
     }
   }
+
+  const osmStatusBadge = {
+    idle:    null,
+    loading: { label: "🌍 Mapping your area…", color: "#2050a0" },
+    done:    { label: `🗺 ${osmTileCount} real tiles mapped`, color: "#205a20" },
+    error:   { label: "⚠️ Map data unavailable", color: "#602020" },
+  }[osmStatus];
 
   return (
     <div style={container}>
@@ -187,25 +203,33 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>🌍 World Map</h2>
             <div style={{ fontSize: 11, opacity: 0.5, marginTop: 2 }}>
-              {origin.lat.toFixed(5)}, {origin.lon.toFixed(5)} · 1 tile = 50m × 50m
+              {origin.lat.toFixed(5)}, {origin.lon.toFixed(5)} · 1 tile ≈ {GAME_TILE_M}m
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <button onClick={() => setZoom(z => Math.min(z + 1, 19))} style={smallBtn}>+</button>
             <span style={{ fontSize: 11, opacity: 0.55 }}>z{zoom}</span>
-            <button onClick={() => setZoom(z => Math.max(z - 1, 14))} style={smallBtn}>−</button>
+            <button onClick={() => setZoom(z => Math.max(z - 1, 13))} style={smallBtn}>−</button>
             <button onClick={() => setPanOffset({ x: 0, y: 0 })} style={smallBtn}>⌖</button>
             <button onClick={onClose} style={{ ...smallBtn, background: "#3a1a1a" }}>✕</button>
           </div>
         </div>
 
+        {osmStatusBadge && (
+          <div style={{
+            background: osmStatusBadge.color, borderRadius: 8, padding: "5px 12px",
+            fontSize: 12, marginBottom: 10, display: "inline-block",
+          }}>
+            {osmStatusBadge.label}
+          </div>
+        )}
+
         <div
           onMouseDown={onMouseDown} onMouseMove={onMouseMove}
           onMouseUp={onMouseUp} onMouseLeave={onMouseUp}
           style={{
-            position: "relative", width: MAP_W, height: MAP_H,
-            overflow: "hidden", borderRadius: 12,
-            cursor: isPanning ? "grabbing" : "grab",
+            position: "relative", width: MAP_W, height: MAP_H, overflow: "hidden",
+            borderRadius: 12, cursor: isPanning ? "grabbing" : "grab",
             background: "#1a2030", border: "1px solid rgba(255,255,255,0.1)",
           }}
         >
@@ -242,7 +266,9 @@ export function GeoMap({ visitedTiles, currentTileX, currentTileZ, onClose }: Pr
         <div style={{ display: "flex", gap: 16, marginTop: 10, fontSize: 11, opacity: 0.6, flexWrap: "wrap" }}>
           <span>🟡 You are here</span>
           <span>🏠 Home (0,0)</span>
-          <span>{Object.keys(visitedTiles).length} tiles explored</span>
+          <span>{allKeys.length} tiles explored</span>
+          {osmStatus === "loading" && <span style={{ color: "#88aaff" }}>⟳ Reading real-world map…</span>}
+          {osmStatus === "done"    && <span style={{ color: "#88ff88" }}>🌍 Real-world terrain active</span>}
         </div>
       </div>
     </div>
@@ -254,7 +280,6 @@ const smallBtn: React.CSSProperties = {
   borderRadius: 8, color: "#fff", padding: "5px 10px", fontSize: 12,
   cursor: "pointer", fontFamily: "'Nunito', sans-serif",
 };
-
 const closeBtnStyle: React.CSSProperties = {
   background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)",
   borderRadius: 12, color: "#fff", padding: "10px 24px", fontSize: 14,
