@@ -15,6 +15,8 @@ import { IceKingdom } from "./IceKingdom";
 import { JungleTemple } from "./JungleTemple";
 import { CyberpunkBlock } from "./CyberpunkBlock";
 import { Plains } from "./Plains";
+import { Maze } from "./Maze";
+import { Towers } from "./Towers";
 
 interface Props {
   type: TileEnvType;
@@ -42,6 +44,8 @@ export function EnvironmentObjects({ type, tileX, tileZ, offsetX, offsetZ }: Pro
     case "ICE_KINGDOM":     return <IceKingdom {...p} />;
     case "JUNGLE_TEMPLE":   return <JungleTemple {...p} />;
     case "CYBERPUNK_BLOCK": return <CyberpunkBlock {...p} />;
+    case "MAZE":            return <Maze {...p} />;
+    case "TOWERS":          return <Towers {...p} />;
     case "PLAINS":
     default:                return <Plains {...p} />;
   }

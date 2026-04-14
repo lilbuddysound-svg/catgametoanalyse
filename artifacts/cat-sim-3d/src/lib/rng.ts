@@ -1,3 +1,6 @@
+export const TILE_SIZE = 150;
+export const HALF_TILE = TILE_SIZE / 2;
+
 export function makeRng(seed: number) {
   let s = seed >>> 0;
   if (s === 0) s = 1;
@@ -48,7 +51,9 @@ export type TileEnvType =
   | "PALACE"
   | "ICE_KINGDOM"
   | "JUNGLE_TEMPLE"
-  | "CYBERPUNK_BLOCK";
+  | "CYBERPUNK_BLOCK"
+  | "MAZE"
+  | "TOWERS";
 
 export const TILE_ENV_TYPES: Record<TileEnvType, { label: string; groundColor: string; fogColor: string }> = {
   PLAINS:         { label: "Open Plains",        groundColor: "#7ec850", fogColor: "#a8d87c" },
@@ -67,4 +72,6 @@ export const TILE_ENV_TYPES: Record<TileEnvType, { label: string; groundColor: s
   ICE_KINGDOM:    { label: "Frozen Kingdom",      groundColor: "#a8d8ea", fogColor: "#c0e8f8" },
   JUNGLE_TEMPLE:  { label: "Jungle Temple",       groundColor: "#2d6b2d", fogColor: "#3a8c3a" },
   CYBERPUNK_BLOCK:{ label: "Cyberpunk Block",     groundColor: "#111122", fogColor: "#1a1a33" },
+  MAZE:           { label: "Mysterious Maze",     groundColor: "#6a5a48", fogColor: "#8a7860" },
+  TOWERS:         { label: "Tower Gauntlet",      groundColor: "#3a3a4a", fogColor: "#4a4a6a" },
 };

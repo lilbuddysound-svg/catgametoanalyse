@@ -1,90 +1,79 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import { RigidBody, CapsuleCollider } from "@react-three/rapier";
+import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { input } from "@/lib/input";
+
+const CAT_SPEED = 14;
+const CAT_RUN_SPEED = 28;
+const CAT_TURN_SPEED = 2.4;
+const JUMP_FORCE = 28;
 
 interface Props {
   catRef: React.RefObject<THREE.Group>;
   isTransformed?: boolean;
 }
 
-const CAT_SPEED = 8;
-const CAT_RUN_SPEED = 18;
-const CAT_TURN_SPEED = 2.2;
-const GRAVITY = -22;
-const JUMP_FORCE = 10;
-const TILE_SIZE = 50;
-
-export { TILE_SIZE };
-
 export function Cat3D({ catRef, isTransformed }: Props) {
-  const velY = useRef(0);
-  const isGrounded = useRef(true);
-  const walkTime = useRef(0);
+  const rbRef = useRef<RapierRigidBody>(null!);
   const rotation = useRef(0);
+  const jumpCooldown = useRef(0);
+  const walkTime = useRef(0);
 
   const legFLRef = useRef<THREE.Mesh>(null);
   const legFRRef = useRef<THREE.Mesh>(null);
   const legBLRef = useRef<THREE.Mesh>(null);
   const legBRRef = useRef<THREE.Mesh>(null);
   const tailRef = useRef<THREE.Mesh>(null);
-  const bodyRef = useRef<THREE.Group>(null);
+  const bodyAnimRef = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
-    const cat = catRef.current;
-    if (!cat) return;
-
-    const isRunning = input.run;
-    const speed = isRunning ? CAT_RUN_SPEED : CAT_SPEED;
-    const isMoving = input.forward || input.backward;
+    const rb = rbRef.current;
+    if (!rb || !catRef.current) return;
 
     if (input.left) rotation.current += CAT_TURN_SPEED * delta;
     if (input.right) rotation.current -= CAT_TURN_SPEED * delta;
 
-    if (isMoving) {
-      const dir = input.forward ? 1 : -0.4;
-      cat.position.x += Math.sin(rotation.current) * speed * dir * delta;
-      cat.position.z += Math.cos(rotation.current) * speed * dir * delta;
+    const speed = input.run ? CAT_RUN_SPEED : CAT_SPEED;
+    const vel = rb.linvel();
 
-      const halfT = TILE_SIZE * 30;
-      cat.position.x = Math.max(-halfT, Math.min(halfT, cat.position.x));
-      cat.position.z = Math.max(-halfT, Math.min(halfT, cat.position.z));
+    jumpCooldown.current = Math.max(0, jumpCooldown.current - delta);
+    const isGrounded = vel.y >= -1.5 && vel.y <= 2.5 && jumpCooldown.current <= 0;
+
+    let vx = 0, vz = 0;
+    if (input.forward) {
+      vx = Math.sin(rotation.current) * speed;
+      vz = Math.cos(rotation.current) * speed;
+    } else if (input.backward) {
+      vx = -Math.sin(rotation.current) * speed * 0.45;
+      vz = -Math.cos(rotation.current) * speed * 0.45;
     }
 
-    if (input.jump && isGrounded.current && !input.jumpConsumed) {
-      velY.current = JUMP_FORCE;
-      isGrounded.current = false;
+    if (input.jump && !input.jumpConsumed && isGrounded) {
+      rb.setLinvel({ x: vx, y: JUMP_FORCE, z: vz }, true);
       input.jumpConsumed = true;
+      jumpCooldown.current = 0.28;
+    } else {
+      rb.setLinvel({ x: vx, y: vel.y, z: vz }, true);
     }
 
-    if (!isGrounded.current) {
-      velY.current += GRAVITY * delta;
-      cat.position.y += velY.current * delta;
-      if (cat.position.y <= 0) {
-        cat.position.y = 0;
-        velY.current = 0;
-        isGrounded.current = true;
-        input.jumpConsumed = false;
-      }
-    }
+    const pos = rb.translation();
+    catRef.current.position.set(pos.x, pos.y - 0.7, pos.z);
+    catRef.current.rotation.y = rotation.current;
 
-    cat.rotation.y = rotation.current;
+    const isMoving = input.forward || input.backward;
+    if (isMoving) walkTime.current += delta * (input.run ? 10 : 6) * (input.forward ? 1 : -1);
 
-    if (isMoving || !isGrounded.current) {
-      walkTime.current += delta * (isRunning ? 10 : 6) * (input.forward ? 1 : -1);
-    }
-
-    const swing = Math.sin(walkTime.current) * (isMoving ? 0.5 : 0) * (isRunning ? 1.4 : 1);
+    const swing = Math.sin(walkTime.current) * (isMoving ? 0.55 : 0) * (input.run ? 1.4 : 1);
     if (legFLRef.current) legFLRef.current.rotation.x = swing;
     if (legBRRef.current) legBRRef.current.rotation.x = swing;
     if (legFRRef.current) legFRRef.current.rotation.x = -swing;
     if (legBLRef.current) legBLRef.current.rotation.x = -swing;
-    if (tailRef.current) {
-      tailRef.current.rotation.z = 0.4 + Math.sin(walkTime.current * 0.5) * 0.3;
-    }
-    if (bodyRef.current) {
-      bodyRef.current.rotation.z = isMoving ? Math.sin(walkTime.current * 0.5) * 0.04 : 0;
-      bodyRef.current.position.y = isRunning ? Math.abs(Math.sin(walkTime.current)) * 0.3 : 0;
+    if (tailRef.current) tailRef.current.rotation.z = 0.4 + Math.sin(walkTime.current * 0.5) * 0.3;
+    if (bodyAnimRef.current) {
+      bodyAnimRef.current.rotation.z = isMoving ? Math.sin(walkTime.current * 0.5) * 0.04 : 0;
+      bodyAnimRef.current.position.y = input.run && isMoving ? Math.abs(Math.sin(walkTime.current)) * 0.4 : 0;
     }
   });
 
@@ -93,64 +82,75 @@ export function Cat3D({ catRef, isTransformed }: Props) {
   const bellyColor = isTransformed ? "#ffa040" : "#e8c4a0";
 
   return (
-    <group ref={catRef} position={[0, 0, 0]}>
-      <group ref={bodyRef}>
-        <mesh position={[0, 0.9, 0]} castShadow>
-          <boxGeometry args={[0.9, 0.7, 1.6]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-        <mesh position={[0, 0.92, 0.05]} castShadow>
-          <boxGeometry args={[0.55, 0.55, 1.4]} />
-          <meshStandardMaterial color={bellyColor} roughness={0.7} />
-        </mesh>
+    <>
+      <RigidBody
+        ref={rbRef}
+        position={[0, 5, 0]}
+        type="dynamic"
+        lockRotations
+        friction={0.6}
+        restitution={0}
+        linearDamping={5}
+        gravityScale={2}
+      >
+        <CapsuleCollider args={[0.45, 0.55]} />
+      </RigidBody>
 
-        <mesh position={[0, 1.45, 0.55]} castShadow>
-          <boxGeometry args={[0.7, 0.65, 0.65]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-        {[[-0.2, 0.1], [0.2, 0.1]].map(([ex, ey], i) => (
-          <mesh key={`ear${i}`} position={[ex, 1.45 + ey + 0.35, 0.52]} castShadow>
-            <coneGeometry args={[0.12, 0.25, 4]} />
+      <group ref={catRef}>
+        <group ref={bodyAnimRef}>
+          <mesh position={[0, 0.9, 0]} castShadow>
+            <boxGeometry args={[0.9, 0.7, 1.6]} />
             <meshStandardMaterial color={furColor} roughness={0.8} />
           </mesh>
-        ))}
-        {[[-0.15, 0], [0.15, 0]].map(([ex, ez], i) => (
-          <mesh key={`eye${i}`} position={[ex, 1.5, 0.88 + ez * 0]}>
-            <sphereGeometry args={[0.08, 8, 8]} />
-            <meshStandardMaterial color={eyeColor} roughness={0.1} metalness={0.5} />
+          <mesh position={[0, 0.92, 0.05]} castShadow>
+            <boxGeometry args={[0.55, 0.55, 1.4]} />
+            <meshStandardMaterial color={bellyColor} roughness={0.7} />
           </mesh>
-        ))}
-        <mesh position={[0, 1.38, 0.89]}>
-          <sphereGeometry args={[0.05, 6, 6]} />
-          <meshStandardMaterial color="#d4614a" roughness={0.5} />
-        </mesh>
-
-        <mesh ref={legFLRef} position={[-0.35, 0.38, 0.5]} castShadow>
-          <boxGeometry args={[0.22, 0.75, 0.22]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-        <mesh ref={legFRRef} position={[0.35, 0.38, 0.5]} castShadow>
-          <boxGeometry args={[0.22, 0.75, 0.22]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-        <mesh ref={legBLRef} position={[-0.35, 0.38, -0.5]} castShadow>
-          <boxGeometry args={[0.22, 0.75, 0.22]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-        <mesh ref={legBRRef} position={[0.35, 0.38, -0.5]} castShadow>
-          <boxGeometry args={[0.22, 0.75, 0.22]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-
-        <mesh ref={tailRef} position={[0, 0.95, -0.9]} rotation={[0, 0, 0.4]} castShadow>
-          <cylinderGeometry args={[0.05, 0.12, 1.1, 7]} />
-          <meshStandardMaterial color={furColor} roughness={0.8} />
-        </mesh>
-
-        {isTransformed && (
-          <pointLight color="#ff6600" intensity={3} distance={8} decay={2} position={[0, 1.5, 0]} />
-        )}
+          <mesh position={[0, 1.45, 0.55]} castShadow>
+            <boxGeometry args={[0.7, 0.65, 0.65]} />
+            <meshStandardMaterial color={furColor} roughness={0.8} />
+          </mesh>
+          {[[-0.2, 0.1], [0.2, 0.1]].map(([ex], i) => (
+            <mesh key={`ear${i}`} position={[ex, 1.82, 0.52]} castShadow>
+              <coneGeometry args={[0.12, 0.25, 4]} />
+              <meshStandardMaterial color={furColor} roughness={0.8} />
+            </mesh>
+          ))}
+          {[[-0.15, 0], [0.15, 0]].map(([ex], i) => (
+            <mesh key={`eye${i}`} position={[ex, 1.5, 0.88]}>
+              <sphereGeometry args={[0.08, 8, 8]} />
+              <meshStandardMaterial color={eyeColor} roughness={0.1} metalness={0.5} />
+            </mesh>
+          ))}
+          <mesh position={[0, 1.38, 0.89]}>
+            <sphereGeometry args={[0.05, 6, 6]} />
+            <meshStandardMaterial color="#d4614a" roughness={0.5} />
+          </mesh>
+          <mesh ref={legFLRef} position={[-0.35, 0.38, 0.5]} castShadow>
+            <boxGeometry args={[0.22, 0.75, 0.22]} />
+            <meshStandardMaterial color={furColor} roughness={0.8} />
+          </mesh>
+          <mesh ref={legFRRef} position={[0.35, 0.38, 0.5]} castShadow>
+            <boxGeometry args={[0.22, 0.75, 0.22]} />
+            <meshStandardMaterial color={furColor} roughness={0.8} />
+          </mesh>
+          <mesh ref={legBLRef} position={[-0.35, 0.38, -0.5]} castShadow>
+            <boxGeometry args={[0.22, 0.75, 0.22]} />
+            <meshStandardMaterial color={furColor} roughness={0.8} />
+          </mesh>
+          <mesh ref={legBRRef} position={[0.35, 0.38, -0.5]} castShadow>
+            <boxGeometry args={[0.22, 0.75, 0.22]} />
+            <meshStandardMaterial color={furColor} roughness={0.8} />
+          </mesh>
+          <mesh ref={tailRef} position={[0, 0.95, -0.9]} rotation={[0, 0, 0.4]} castShadow>
+            <cylinderGeometry args={[0.05, 0.12, 1.1, 7]} />
+            <meshStandardMaterial color={furColor} roughness={0.8} />
+          </mesh>
+          {isTransformed && (
+            <pointLight color="#ff6600" intensity={3} distance={8} decay={2} position={[0, 1.5, 0]} />
+          )}
+        </group>
       </group>
-    </group>
+    </>
   );
 }

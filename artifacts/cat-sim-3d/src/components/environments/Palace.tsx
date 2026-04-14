@@ -7,32 +7,36 @@ export function Palace({ tileX, tileZ, offsetX, offsetZ }: Props) {
   const cx = offsetX, cz = offsetZ;
   return (
     <group>
-      <mesh position={[cx, 3, cz]} castShadow>
-        <boxGeometry args={[18, 6, 14]} />
+      <mesh position={[cx, 10, cz]} castShadow>
+        <boxGeometry args={[50, 20, 40]} />
         <meshStandardMaterial color="#f0e0a0" roughness={0.5} />
       </mesh>
-      <mesh position={[cx, 9, cz]} castShadow>
-        <sphereGeometry args={[5, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      <mesh position={[cx, 28, cz]} castShadow>
+        <sphereGeometry args={[16, 18, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color="#d4af37" roughness={0.3} metalness={0.4} />
       </mesh>
-      {[[-10, 0], [10, 0], [0, -8], [0, 8]].map(([dx, dz], i) => (
+      {[[-28, 0], [28, 0], [0, -24], [0, 24]].map(([dx, dz], i) => (
         <group key={i} position={[cx + dx, 0, cz + dz]}>
-          <mesh position={[0, 6, 0]} castShadow>
-            <cylinderGeometry args={[1.5, 1.8, 12, 10]} />
+          <mesh position={[0, 18, 0]} castShadow>
+            <cylinderGeometry args={[4.5, 5.5, 36, 11]} />
             <meshStandardMaterial color="#e8d8a0" roughness={0.5} />
           </mesh>
-          <mesh position={[0, 13, 0]} castShadow>
-            <sphereGeometry args={[2, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <mesh position={[0, 40, 0]} castShadow>
+            <sphereGeometry args={[6, 14, 11, 0, Math.PI * 2, 0, Math.PI / 2]} />
             <meshStandardMaterial color="#c8a822" roughness={0.3} metalness={0.4} />
           </mesh>
         </group>
       ))}
-      {Array.from({ length: 6 }, (_, i) => (
-        <mesh key={`c${i}`} position={[cx - 7 + i * 2.8, 5, cz + 7.1]} castShadow>
-          <cylinderGeometry args={[0.4, 0.5, 6, 8]} />
+      {Array.from({ length: 8 }, (_, i) => (
+        <mesh key={`c${i}`} position={[cx - 22 + i * 6.3, 15, cz + 21]} castShadow>
+          <cylinderGeometry args={[1.2, 1.5, 18, 9]} />
           <meshStandardMaterial color="#e8d8a0" roughness={0.5} />
         </mesh>
       ))}
+      <mesh position={[cx, 5.5, cz + 42]} castShadow>
+        <boxGeometry args={[30, 11, 6]} />
+        <meshStandardMaterial color="#e0d090" roughness={0.5} />
+      </mesh>
     </group>
   );
 }

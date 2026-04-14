@@ -1,17 +1,20 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
+import { Physics } from "@react-three/rapier";
 import * as THREE from "three";
-import { Cat3D, TILE_SIZE } from "./Cat3D";
+import { Cat3D } from "./Cat3D";
 import { TileChunk } from "./TileChunk";
 import { CameraRig } from "./CameraRig";
-import { tileTypeFromCoords, type TileEnvType } from "@/lib/rng";
+import { tileTypeFromCoords, TILE_SIZE, type TileEnvType } from "@/lib/rng";
 import { loadTiles, saveTile, savePosition, loadPosition, type SavedTile } from "@/lib/storage";
 import { input } from "@/lib/input";
 
-const RENDER_RADIUS = 4;
+const RENDER_RADIUS = 3;
 
 function updateInput(e: KeyboardEvent, down: boolean) {
-  if (e.code === "Space" && down) e.preventDefault();
+  if (down && (e.code === "Space" || e.code === "ArrowUp" || e.code === "ArrowDown")) {
+    e.preventDefault();
+  }
   switch (e.code) {
     case "KeyW": case "ArrowUp":    input.forward  = down; break;
     case "KeyS": case "ArrowDown":  input.backward = down; break;
@@ -41,7 +44,6 @@ function FrameTicker({ onFrame }: { onFrame: () => void }) {
 
 function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, isTransformed, onFrame }: SceneProps) {
   const tiles: Array<{ tx: number; tz: number; isFog: boolean; type: TileEnvType | null }> = [];
-
   for (let dx = -RENDER_RADIUS; dx <= RENDER_RADIUS; dx++) {
     for (let dz = -RENDER_RADIUS; dz <= RENDER_RADIUS; dz++) {
       const tx = currentTileX + dx;
@@ -54,28 +56,30 @@ function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, isTransformed
 
   return (
     <>
-      <ambientLight intensity={0.6} />
+      <ambientLight intensity={0.55} />
       <directionalLight
-        position={[50, 80, 50]}
-        intensity={1.2}
+        position={[80, 120, 80]}
+        intensity={1.3}
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
         shadow-camera-near={1}
-        shadow-camera-far={200}
-        shadow-camera-left={-80}
-        shadow-camera-right={80}
-        shadow-camera-top={80}
-        shadow-camera-bottom={-80}
+        shadow-camera-far={500}
+        shadow-camera-left={-200}
+        shadow-camera-right={200}
+        shadow-camera-top={200}
+        shadow-camera-bottom={-200}
       />
-      <hemisphereLight groundColor="#553311" intensity={0.3} />
-      <fog attach="fog" args={["#1a1a2a", 80, 220]} />
+      <hemisphereLight groundColor="#553311" intensity={0.35} />
+      <fog attach="fog" args={["#1a1a2a", 150, 500]} />
 
-      {tiles.map(({ tx, tz, isFog, type }) => (
-        <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} />
-      ))}
+      <Physics gravity={[0, -30, 0]} timeStep="vary">
+        {tiles.map(({ tx, tz, isFog, type }) => (
+          <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} />
+        ))}
+        <Cat3D catRef={catRef} isTransformed={isTransformed} />
+      </Physics>
 
-      <Cat3D catRef={catRef} isTransformed={isTransformed} />
       <CameraRig catRef={catRef} />
       <FrameTicker onFrame={onFrame} />
     </>
@@ -154,7 +158,7 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile }:
         gl.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         scene.background = new THREE.Color("#1a1a2a");
       }}
-      camera={{ fov: 65, near: 0.1, far: 400 }}
+      camera={{ fov: 65, near: 0.1, far: 600 }}
       style={{ position: "fixed", inset: 0 }}
     >
       <Scene
