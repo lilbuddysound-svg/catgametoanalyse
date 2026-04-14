@@ -1,11 +1,21 @@
 import { TILE_ENV_TYPES, type TileEnvType } from "@/lib/rng";
 
+export const LEVEL_THRESHOLDS = [0, 100, 500, 1000, 2000, 3000, 5000, 7000, 9000, 10000];
+
+export function getLevel(tiles: number): number {
+  for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
+    if (tiles >= LEVEL_THRESHOLDS[i]) return i + 1;
+  }
+  return 1;
+}
+
 interface Props {
   catName: string;
   tileX: number;
   tileZ: number;
   currentType: TileEnvType | null;
   tilesVisited: number;
+  level: number;
   onShowMap: () => void;
   onNewGame: () => void;
 }
@@ -37,11 +47,8 @@ function HomeArrow({ tileX, tileZ }: { tileX: number; tileZ: number }) {
       ) : (
         <>
           <div style={{
-            width: 28,
-            height: 28,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            width: 28, height: 28,
+            display: "flex", alignItems: "center", justifyContent: "center",
             transform: `rotate(${angleDeg}deg)`,
             transition: "transform 0.3s ease",
           }}>
@@ -58,7 +65,42 @@ function HomeArrow({ tileX, tileZ }: { tileX: number; tileZ: number }) {
   );
 }
 
-export function HUD3D({ catName, tileX, tileZ, currentType, tilesVisited, onShowMap, onNewGame }: Props) {
+function LevelBar({ level, tilesVisited }: { level: number; tilesVisited: number }) {
+  const isMax = level >= 10;
+  const nextThreshold = isMax ? LEVEL_THRESHOLDS[9] : LEVEL_THRESHOLDS[level];
+  const prevThreshold = LEVEL_THRESHOLDS[level - 1];
+  const progress = isMax ? 1 : (tilesVisited - prevThreshold) / (nextThreshold - prevThreshold);
+  const stars = "★".repeat(Math.min(level, 9)) + (isMax ? "✨" : "");
+
+  return (
+    <div style={{ marginTop: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 3 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: isMax ? "#ffcc00" : "#aaddff", fontFamily: "'Nunito', sans-serif" }}>
+          {isMax ? "✨ TRANSFORMED" : `Level ${level}`}
+        </span>
+        <span style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", fontFamily: "'Nunito', sans-serif" }}>
+          {isMax ? "Max" : `${tilesVisited}/${nextThreshold}`}
+        </span>
+      </div>
+      <div style={{
+        height: 5, background: "rgba(255,255,255,0.15)", borderRadius: 3, overflow: "hidden",
+      }}>
+        <div style={{
+          height: "100%",
+          width: `${Math.min(progress * 100, 100)}%`,
+          background: isMax ? "linear-gradient(90deg,#ff8c00,#ffcc00)" : "linear-gradient(90deg,#4488ff,#88ccff)",
+          borderRadius: 3,
+          transition: "width 0.4s ease",
+        }} />
+      </div>
+      <div style={{ fontSize: 9, color: "rgba(255,220,50,0.8)", marginTop: 2, letterSpacing: 1, fontFamily: "monospace" }}>
+        {stars}
+      </div>
+    </div>
+  );
+}
+
+export function HUD3D({ catName, tileX, tileZ, currentType, tilesVisited, level, onShowMap, onNewGame }: Props) {
   const envInfo = currentType ? TILE_ENV_TYPES[currentType] : null;
   const label = envInfo?.label ?? "Unknown";
 
@@ -72,17 +114,15 @@ export function HUD3D({ catName, tileX, tileZ, currentType, tilesVisited, onShow
           color: "#fff",
           fontFamily: "'Nunito', sans-serif",
           backdropFilter: "blur(6px)",
+          minWidth: 180,
         }}>
           <div style={{ fontWeight: 700, fontSize: 17, marginBottom: 4 }}>🐱 {catName}</div>
           <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 2 }}>📍 Tile ({tileX}, {tileZ})</div>
           {currentType && (
             <div style={{
-              fontSize: 13,
-              marginTop: 6,
-              padding: "3px 10px",
-              borderRadius: 20,
-              background: envInfo?.groundColor + "55",
-              border: `1px solid ${envInfo?.groundColor}88`,
+              fontSize: 13, marginTop: 6, padding: "3px 10px", borderRadius: 20,
+              background: (envInfo?.groundColor ?? "#555") + "55",
+              border: `1px solid ${envInfo?.groundColor ?? "#555"}88`,
               display: "inline-block",
             }}>
               ✨ {label}
@@ -91,6 +131,7 @@ export function HUD3D({ catName, tileX, tileZ, currentType, tilesVisited, onShow
           <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6 }}>
             🗺 {tilesVisited} tiles explored
           </div>
+          <LevelBar level={level} tilesVisited={tilesVisited} />
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 8, pointerEvents: "auto", alignItems: "flex-end" }}>
@@ -101,17 +142,10 @@ export function HUD3D({ catName, tileX, tileZ, currentType, tilesVisited, onShow
       </div>
 
       <div style={{
-        position: "fixed",
-        bottom: 220,
-        right: 12,
-        background: "rgba(0,0,0,0.6)",
-        borderRadius: 10,
-        padding: "6px 10px",
-        color: "rgba(255,255,255,0.7)",
-        fontSize: 11,
-        fontFamily: "'Nunito', sans-serif",
-        lineHeight: 1.6,
-        backdropFilter: "blur(4px)",
+        position: "fixed", bottom: 220, right: 12,
+        background: "rgba(0,0,0,0.6)", borderRadius: 10, padding: "6px 10px",
+        color: "rgba(255,255,255,0.7)", fontSize: 11, fontFamily: "'Nunito', sans-serif",
+        lineHeight: 1.6, backdropFilter: "blur(4px)",
       }}>
         W/↑ Forward  •  S/↓ Reverse<br />
         A/← Turn left  •  D/→ Turn right<br />
@@ -123,14 +157,9 @@ export function HUD3D({ catName, tileX, tileZ, currentType, tilesVisited, onShow
 
 function btnStyle(bg: string): React.CSSProperties {
   return {
-    background: bg,
-    border: "none",
-    borderRadius: 12,
-    padding: "8px 14px",
-    color: "#fff",
-    fontSize: 13,
-    cursor: "pointer",
-    fontFamily: "'Nunito', sans-serif",
+    background: bg, border: "none", borderRadius: 12,
+    padding: "8px 14px", color: "#fff", fontSize: 13,
+    cursor: "pointer", fontFamily: "'Nunito', sans-serif",
     backdropFilter: "blur(4px)",
   };
 }

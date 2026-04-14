@@ -1,6 +1,7 @@
 import { RigidBody } from "@react-three/rapier";
 import { TILE_ENV_TYPES, TILE_SIZE, type TileEnvType } from "@/lib/rng";
 import { EnvironmentObjects } from "./environments";
+import { SmallProps } from "./SmallProps";
 
 interface Props {
   tileX: number;
@@ -19,7 +20,7 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
     return (
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
-          <boxGeometry args={[TILE_SIZE + 4, 0.6, TILE_SIZE + 4]} />
+          <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
           <meshStandardMaterial color="#000000" roughness={1} />
         </mesh>
       </RigidBody>
@@ -30,7 +31,7 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
     <group>
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
-          <boxGeometry args={[TILE_SIZE + 4, 0.6, TILE_SIZE + 4]} />
+          <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
           <meshStandardMaterial color={groundColor} roughness={0.9} />
         </mesh>
       </RigidBody>
@@ -45,6 +46,16 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
             offsetZ={worldZ}
           />
         </RigidBody>
+      )}
+
+      {type && (
+        <SmallProps
+          type={type}
+          tileX={tileX}
+          tileZ={tileZ}
+          offsetX={worldX}
+          offsetZ={worldZ}
+        />
       )}
     </group>
   );

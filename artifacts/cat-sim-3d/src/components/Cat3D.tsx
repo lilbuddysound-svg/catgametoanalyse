@@ -9,6 +9,8 @@ const CAT_SPEED = 14;
 const CAT_RUN_SPEED = 28;
 const CAT_TURN_SPEED = 2.4;
 const JUMP_FORCE = 28;
+const FALL_RECOVERY_Y = -3;
+const RESPAWN_Y = 4;
 
 interface Props {
   catRef: React.RefObject<THREE.Group>;
@@ -28,9 +30,19 @@ export function Cat3D({ catRef, isTransformed }: Props) {
   const tailRef = useRef<THREE.Mesh>(null);
   const bodyAnimRef = useRef<THREE.Group>(null);
 
+  const scale = isTransformed ? 2.2 : 1;
+
   useFrame((_, delta) => {
     const rb = rbRef.current;
     if (!rb || !catRef.current) return;
+
+    const pos = rb.translation();
+
+    if (pos.y < FALL_RECOVERY_Y) {
+      rb.setTranslation({ x: pos.x, y: RESPAWN_Y, z: pos.z }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      return;
+    }
 
     if (input.left) rotation.current += CAT_TURN_SPEED * delta;
     if (input.right) rotation.current -= CAT_TURN_SPEED * delta;
@@ -58,8 +70,7 @@ export function Cat3D({ catRef, isTransformed }: Props) {
       rb.setLinvel({ x: vx, y: vel.y, z: vz }, true);
     }
 
-    const pos = rb.translation();
-    catRef.current.position.set(pos.x, pos.y - 0.7, pos.z);
+    catRef.current.position.set(pos.x, pos.y - 0.7 * scale, pos.z);
     catRef.current.rotation.y = rotation.current;
 
     const isMoving = input.forward || input.backward;
@@ -93,10 +104,10 @@ export function Cat3D({ catRef, isTransformed }: Props) {
         linearDamping={5}
         gravityScale={2}
       >
-        <CapsuleCollider args={[0.45, 0.55]} />
+        <CapsuleCollider args={[0.45 * scale, 0.55 * scale]} />
       </RigidBody>
 
-      <group ref={catRef}>
+      <group ref={catRef} scale={[scale, scale, scale]}>
         <group ref={bodyAnimRef}>
           <mesh position={[0, 0.9, 0]} castShadow>
             <boxGeometry args={[0.9, 0.7, 1.6]} />
