@@ -5,5 +5,6 @@ export const input = {
   right: false,
   jump: false,
   run: false,
+  sneak: false,
   jumpConsumed: false,
 };

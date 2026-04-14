@@ -53,7 +53,7 @@ function SetupScreen({ onStart }: { onStart: (name: string) => void }) {
         </button>
         <div style={{ marginTop: 20, color: "rgba(255,255,255,0.35)", fontSize: 12, lineHeight: 1.6 }}>
           W/A/S/D to move  •  SPACE to jump  •  SHIFT to run<br />
-          Explore tiles to reveal what lies beyond the darkness
+          CTRL to sneak  •  Explore tiles to reveal the world
         </div>
       </div>
     </div>
@@ -85,20 +85,17 @@ function LevelUpBanner({ level, isTransformOffer, onTransform, onDismiss }: Leve
       }}>
         <div style={{
           background: "linear-gradient(135deg,#1a0a00,#3a1a00)",
-          border: "2px solid #ffaa00",
-          borderRadius: 28, padding: "40px 44px", maxWidth: 420, width: "90%",
-          textAlign: "center", color: "#fff",
+          border: "2px solid #ffaa00", borderRadius: 28, padding: "40px 44px",
+          maxWidth: 420, width: "90%", textAlign: "center", color: "#fff",
           boxShadow: "0 0 80px rgba(255,150,0,0.4)",
         }}>
           <div style={{ fontSize: 72, marginBottom: 8, filter: "drop-shadow(0 0 16px #ffaa00)" }}>✨🐱✨</div>
-          <h2 style={{ fontSize: 26, fontWeight: 800, color: "#ffcc44", margin: "0 0 10px" }}>
-            10,000 Tiles Explored!
-          </h2>
+          <h2 style={{ fontSize: 26, fontWeight: 800, color: "#ffcc44", margin: "0 0 10px" }}>10,000 Tiles Explored!</h2>
           <p style={{ fontSize: 15, opacity: 0.85, margin: "0 0 10px", lineHeight: 1.6 }}>
             You've wandered the world as a tiny kitten and discovered 10,000 unique places.
           </p>
           <p style={{ fontSize: 14, opacity: 0.7, margin: "0 0 28px", lineHeight: 1.5 }}>
-            The world offers you a transformation — grow into a <strong>bigger, glowing kitten</strong> and leave your mark on every tile you touch.
+            The world offers you a transformation — grow into a <strong>bigger, glowing kitten</strong>.
           </p>
           <button onClick={onTransform} style={{
             width: "100%", padding: "14px", borderRadius: 14, border: "none",
@@ -124,8 +121,7 @@ function LevelUpBanner({ level, isTransformOffer, onTransform, onDismiss }: Leve
   return (
     <div style={{
       position: "fixed", top: 80, left: "50%", transform: "translateX(-50%)",
-      zIndex: 60, pointerEvents: "none",
-      animation: "fadeSlideIn 0.4s ease",
+      zIndex: 60, pointerEvents: "none", animation: "fadeSlideIn 0.4s ease",
     }}>
       <style>{`
         @keyframes fadeSlideIn {
@@ -135,11 +131,9 @@ function LevelUpBanner({ level, isTransformOffer, onTransform, onDismiss }: Leve
       `}</style>
       <div style={{
         background: "linear-gradient(135deg, #1a3060, #3060c0)",
-        border: "2px solid #88aaff",
-        borderRadius: 20, padding: "18px 32px", textAlign: "center",
-        color: "#fff", fontFamily: "'Nunito', sans-serif",
-        boxShadow: "0 4px 32px rgba(80,120,255,0.5)",
-        backdropFilter: "blur(8px)",
+        border: "2px solid #88aaff", borderRadius: 20, padding: "18px 32px",
+        textAlign: "center", color: "#fff", fontFamily: "'Nunito', sans-serif",
+        boxShadow: "0 4px 32px rgba(80,120,255,0.5)", backdropFilter: "blur(8px)",
       }}>
         <div style={{ fontSize: 28, marginBottom: 4 }}>⬆️</div>
         <div style={{ fontWeight: 800, fontSize: 20, color: "#aaddff" }}>Level {level}!</div>
@@ -159,6 +153,7 @@ export default function App() {
   const [showMap, setShowMap] = useState(false);
   const [visitedSnapshot, setVisitedSnapshot] = useState<Record<string, SavedTile>>({});
   const [isTransformed, setIsTransformed] = useState(false);
+  const [dayTime, setDayTime] = useState(8);
 
   const level = getLevel(tilesVisited);
   const prevLevelRef = useRef(level);
@@ -167,52 +162,26 @@ export default function App() {
   useEffect(() => {
     if (level > prevLevelRef.current) {
       prevLevelRef.current = level;
-      setLevelUpState({
-        level,
-        isTransformOffer: level >= 10,
-      });
+      setLevelUpState({ level, isTransformOffer: level >= 10 });
     }
   }, [level]);
 
-  const handleStart = useCallback((name: string) => {
-    saveCat({ name });
-    setCatName(name);
-  }, []);
-
-  const handleTileChange = useCallback((_tileX: number, _tileZ: number, _type: TileEnvType) => {
-    setTilesVisited(prev => prev + 1);
-  }, []);
-
+  const handleStart   = useCallback((name: string) => { saveCat({ name }); setCatName(name); }, []);
+  const handleTileChange = useCallback(() => { setTilesVisited(prev => prev + 1); }, []);
   const handleGetCurrentTile = useCallback((tileX: number, tileZ: number) => {
     setCurrentTile({ x: tileX, z: tileZ });
     const saved = loadTiles()[`${tileX}:${tileZ}`];
     setCurrentType(saved?.type ?? tileTypeFromCoords(tileX, tileZ));
   }, []);
-
-  const handleShowMap = useCallback(() => {
-    setVisitedSnapshot(loadTiles());
-    setShowMap(true);
-  }, []);
-
+  const handleShowMap = useCallback(() => { setVisitedSnapshot(loadTiles()); setShowMap(true); }, []);
   const handleNewGame = useCallback(() => {
-    if (window.confirm("Start a new cat? All progress will be lost.")) {
-      clearAll();
-      window.location.reload();
-    }
+    if (window.confirm("Start a new cat? All progress will be lost.")) { clearAll(); window.location.reload(); }
   }, []);
+  const handleTransform   = useCallback(() => { setIsTransformed(true); setLevelUpState(null); }, []);
+  const handleDismissLevelUp = useCallback(() => setLevelUpState(null), []);
+  const handleDayTimeChange  = useCallback((t: number) => setDayTime(t), []);
 
-  const handleTransform = useCallback(() => {
-    setIsTransformed(true);
-    setLevelUpState(null);
-  }, []);
-
-  const handleDismissLevelUp = useCallback(() => {
-    setLevelUpState(null);
-  }, []);
-
-  if (!catName) {
-    return <SetupScreen onStart={handleStart} />;
-  }
+  if (!catName) return <SetupScreen onStart={handleStart} />;
 
   return (
     <>
@@ -220,6 +189,7 @@ export default function App() {
         isTransformed={isTransformed}
         onTileChange={handleTileChange}
         getCurrentTile={handleGetCurrentTile}
+        onDayTimeChange={handleDayTimeChange}
       />
       <HUD3D
         catName={catName}
@@ -228,6 +198,7 @@ export default function App() {
         currentType={currentType}
         tilesVisited={tilesVisited}
         level={level}
+        dayTime={dayTime}
         onShowMap={handleShowMap}
         onNewGame={handleNewGame}
       />

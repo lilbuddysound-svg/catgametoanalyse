@@ -105,3 +105,42 @@ export const BIOME_ATMOSPHERE: Record<TileEnvType, AtmosphereSettings> = {
   CYBERPUNK_BLOCK: { sky: "#010108", fogColor: "#080818", fogNear: 30,  fogFar: 180, ambientColor: "#1020c0", ambientIntensity: 0.25, sunColor: "#ff00aa", sunIntensity: 0.4,  hemiGround: "#010110" },
   TOWERS:          { sky: "#1a1a2e", fogColor: "#252550", fogNear: 100, fogFar: 420, ambientColor: "#6040ff", ambientIntensity: 0.4,  sunColor: "#a080ff", sunIntensity: 1.0,  hemiGround: "#0a0820" },
 };
+
+export type WeatherType = "clear" | "fog" | "rain" | "snow" | "storm";
+
+export interface TileVariant {
+  objectScale: number;
+  gravityMultiplier: number;
+  fogMultiplier: number;
+  weather: WeatherType;
+  dayTimeOffset: number;
+}
+
+export function getTileVariant(tileX: number, tileZ: number): TileVariant {
+  const rng = tileRng(tileX, tileZ);
+  rng.next(); rng.next(); rng.next();
+
+  const objectScale = rng.range(0.5, 1.95);
+
+  const gv = rng.next();
+  let gravityMultiplier: number;
+  if (gv < 0.06)       gravityMultiplier = rng.range(0.08, 0.22);
+  else if (gv < 0.12)  gravityMultiplier = rng.range(1.6, 2.4);
+  else if (gv < 0.28)  gravityMultiplier = rng.range(0.35, 0.65);
+  else if (gv < 0.44)  gravityMultiplier = rng.range(1.1, 1.55);
+  else                 gravityMultiplier = rng.range(0.88, 1.12);
+
+  const fogMultiplier = rng.range(0.45, 1.8);
+
+  const wv = rng.next();
+  let weather: WeatherType;
+  if (wv < 0.42)       weather = "clear";
+  else if (wv < 0.58)  weather = "fog";
+  else if (wv < 0.73)  weather = "rain";
+  else if (wv < 0.86)  weather = "snow";
+  else                 weather = "storm";
+
+  const dayTimeOffset = rng.range(0, 24);
+
+  return { objectScale, gravityMultiplier, fogMultiplier, weather, dayTimeOffset };
+}

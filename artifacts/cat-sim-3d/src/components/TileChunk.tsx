@@ -1,5 +1,5 @@
 import { RigidBody } from "@react-three/rapier";
-import { TILE_ENV_TYPES, TILE_SIZE, type TileEnvType } from "@/lib/rng";
+import { TILE_ENV_TYPES, TILE_SIZE, getTileVariant, type TileEnvType } from "@/lib/rng";
 import { EnvironmentObjects } from "./environments";
 import { SmallProps } from "./SmallProps";
 
@@ -15,6 +15,7 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
   const worldZ = tileZ * TILE_SIZE + TILE_SIZE / 2;
   const envInfo = type ? TILE_ENV_TYPES[type] : null;
   const groundColor = envInfo?.groundColor ?? "#7ec850";
+  const variant = type ? getTileVariant(tileX, tileZ) : null;
 
   if (isFog) {
     return (
@@ -36,15 +37,17 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
         </mesh>
       </RigidBody>
 
-      {type && (
+      {type && variant && (
         <RigidBody type="fixed" colliders="trimesh">
-          <EnvironmentObjects
-            type={type}
-            tileX={tileX}
-            tileZ={tileZ}
-            offsetX={worldX}
-            offsetZ={worldZ}
-          />
+          <group scale={[variant.objectScale, variant.objectScale, variant.objectScale]}>
+            <EnvironmentObjects
+              type={type}
+              tileX={tileX}
+              tileZ={tileZ}
+              offsetX={worldX}
+              offsetZ={worldZ}
+            />
+          </group>
         </RigidBody>
       )}
 
