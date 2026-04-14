@@ -106,6 +106,13 @@ export function Cat3D({
     if (!rb || !catRef.current) return;
 
     const pos = rb.translation();
+    // Go Home — teleport back to spawn tile center
+    if (input.goHome) {
+      input.goHome = false;
+      rb.setTranslation({ x: 75, y: RESPAWN_Y, z: 75 }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      return;
+    }
     if (pos.y < FALL_Y) {
       rb.setTranslation({ x: pos.x, y: RESPAWN_Y, z: pos.z }, true);
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -226,7 +233,7 @@ export function Cat3D({
           // Ground jump
           finalVy = isSneaking ? SNEAK_JUMP : JUMP_FORCE;
           input.jumpConsumed = true;
-          jumpCooldown.current = 0.28;
+          jumpCooldown.current = 0.35;
           jumpCount.current = 1;
           isGrooming.current = false;
           idleTime.current = 0;
@@ -506,7 +513,7 @@ export function Cat3D({
 
   return (
     <>
-      <RigidBody ref={rbRef} position={[0, 5, 0]} type="dynamic" lockRotations
+      <RigidBody ref={rbRef} position={[75, 5, 75]} type="dynamic" lockRotations
         friction={0.6} restitution={0} linearDamping={0.4} gravityScale={1}>
         <CapsuleCollider args={[0.45 * scale, 0.55 * scale]} />
       </RigidBody>

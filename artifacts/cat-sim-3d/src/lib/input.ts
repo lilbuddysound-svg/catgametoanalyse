@@ -4,4 +4,5 @@ export const input = {
   hiss: false, attack: false, attackConsumed: false,
   interact: false,
   autoJump: false,
+  goHome: false,
 };

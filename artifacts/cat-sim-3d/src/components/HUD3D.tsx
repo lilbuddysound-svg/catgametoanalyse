@@ -37,6 +37,7 @@ interface Props {
   mapMode: 0 | 1 | 2;
   onCycleMap: () => void;
   onNewGame: () => void;
+  onGoHome: () => void;
   onOpenShop: () => void;
   onOpenInventory: () => void;
   onAttack: () => void;
@@ -108,7 +109,8 @@ function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
   );
 }
 
-const MAP_LABELS: Record<number, string> = { 0: "🗺 Map", 1: "🗺 Mini", 2: "🗺 Off" };
+// Modes: 0=minimap visible, 1=full GeoMap, 2=off — labels show what pressing will DO
+const MAP_LABELS: Record<number, string> = { 0: "🗺 Full", 1: "🗺 Mini", 2: "🗺 Off" };
 
 function cooldownArcPath(progress: number): string {
   if (progress <= 0) return "";
@@ -156,7 +158,7 @@ export function HUD3D({
   gear = { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false },
   attackType = "paw", catClass = "predator",
   hp = 100, maxHp = 100,
-  mapMode = 0, onCycleMap, onNewGame, onOpenShop, onOpenInventory,
+  mapMode = 0, onCycleMap, onNewGame, onGoHome, onOpenShop, onOpenInventory,
   canShop = false, isInWater = false, onAttack,
 }: Props) {
   const envInfo  = currentType ? TILE_ENV_TYPES[currentType] : null;
@@ -177,7 +179,7 @@ export function HUD3D({
   void aIcon; void gear;
 
   return (
-    <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 10, pointerEvents: "none" }}>
+    <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 30, pointerEvents: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px", alignItems: "flex-start" }}>
         {/* Left panel */}
         <div style={{ background: "rgba(0,0,0,0.65)", borderRadius: 16, padding: "10px 16px", color: "#fff", fontFamily: "'Nunito',sans-serif", backdropFilter: "blur(6px)", minWidth: 200 }}>
@@ -211,6 +213,7 @@ export function HUD3D({
           <button onClick={onCycleMap}      style={btnStyle(mapMode > 0 ? "#1a4a6c" : "#1a3a5c")}>{MAP_LABELS[mapMode]}  <span style={{ opacity: 0.5, fontSize: 10 }}>M</span></button>
           <button onClick={onOpenInventory} style={btnStyle("#2a1a4a")}>🎒 Bag  <span style={{ opacity: 0.5, fontSize: 10 }}>Q</span></button>
           {canShop && <button onClick={onOpenShop} style={btnStyle("#3a2a0a")}>🛒 Shop  <span style={{ opacity: 0.5, fontSize: 10 }}>B</span></button>}
+          <button onClick={onGoHome}        style={btnStyle("#1a3a1a")}>🏠 Home</button>
           <button onClick={onNewGame}       style={btnStyle("#3a1a1a")}>🐾 New Cat</button>
         </div>
       </div>

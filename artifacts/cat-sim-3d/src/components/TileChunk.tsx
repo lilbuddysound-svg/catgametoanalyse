@@ -8,9 +8,10 @@ interface Props {
   tileZ: number;
   type: TileEnvType | null;
   isFog: boolean;
+  fogColor?: string;
 }
 
-export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
+export function TileChunk({ tileX, tileZ, type, isFog, fogColor = "#3a3d44" }: Props) {
   const worldX = tileX * TILE_SIZE + TILE_SIZE / 2;
   const worldZ = tileZ * TILE_SIZE + TILE_SIZE / 2;
   const envInfo = type ? TILE_ENV_TYPES[type] : null;
@@ -18,11 +19,12 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
   const variant = type ? getTileVariant(tileX, tileZ) : null;
 
   if (isFog) {
+    // Fog-of-war tile: color blends into the fog so distant unvisited areas are invisible
     return (
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
           <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
-          <meshStandardMaterial color="#000000" roughness={1} />
+          <meshStandardMaterial color={fogColor} roughness={1} fog />
         </mesh>
       </RigidBody>
     );
@@ -30,6 +32,7 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
 
   return (
     <group>
+      {/* Ground slab — only collider needed (single fixed cuboid, very cheap) */}
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
           <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
@@ -37,20 +40,23 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
         </mesh>
       </RigidBody>
 
+      {/* Environment decorations — purely visual, no physics (hull colliders caused trimesh errors) */}
       {type && variant && (
-        <RigidBody type="fixed" colliders="trimesh">
-          <group scale={[variant.objectScale, variant.objectScale, variant.objectScale]}>
-            <EnvironmentObjects
-              type={type}
-              tileX={tileX}
-              tileZ={tileZ}
-              offsetX={worldX}
-              offsetZ={worldZ}
-            />
-          </group>
-        </RigidBody>
+        <group
+          position={[0, 0, 0]}
+          scale={[variant.objectScale, variant.objectScale, variant.objectScale]}
+        >
+          <EnvironmentObjects
+            type={type}
+            tileX={tileX}
+            tileZ={tileZ}
+            offsetX={worldX}
+            offsetZ={worldZ}
+          />
+        </group>
       )}
 
+      {/* Small scattered props — visual only */}
       {type && (
         <SmallProps
           type={type}

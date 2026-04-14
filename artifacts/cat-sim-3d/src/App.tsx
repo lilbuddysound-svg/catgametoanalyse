@@ -196,7 +196,8 @@ export default function App() {
   const [currentTile, setCurrentTile] = useState({ x: 0, z: 0 });
   const [currentType, setCurrentType] = useState<TileEnvType | null>(null);
   const [tilesVisited, setTilesVisited] = useState(() => Object.keys(loadTiles()).length || 1);
-  const [visitedSnapshot, setVisitedSnapshot] = useState<Record<string, SavedTile>>({});
+  // Start populated so minimap shows tiles immediately (mode 0 = minimap on by default)
+  const [visitedSnapshot, setVisitedSnapshot] = useState<Record<string, SavedTile>>(loadTiles);
 
   const [mapMode, setMapMode]     = useState<0 | 1 | 2>(0);
   const [showInventory, setShowInventory] = useState(false);
@@ -312,12 +313,17 @@ export default function App() {
     setCatName(name); setCustom(c);
   }, []);
 
-  const handleTileChange     = useCallback(() => setTilesVisited(p => p + 1), []);
+  const handleTileChange = useCallback(() => {
+    setTilesVisited(p => p + 1);
+    // Keep minimap snapshot in sync whenever a new tile is visited
+    setVisitedSnapshot(loadTiles());
+  }, []);
   const handleGetCurrentTile = useCallback((tileX: number, tileZ: number) => {
     setCurrentTile({ x: tileX, z: tileZ });
     const saved = loadTiles()[`${tileX}:${tileZ}`];
     setCurrentType(saved?.type ?? tileTypeFromCoords(tileX, tileZ));
   }, []);
+  const handleGoHome      = useCallback(() => { input.goHome = true; }, []);
   const handleNewGame     = useCallback(() => {
     if (window.confirm("Start a new cat? All progress will be lost.")) { clearAll(); window.location.reload(); }
   }, []);
@@ -413,7 +419,7 @@ export default function App() {
         attackType={custom.attackType} catClass={catClass}
         hp={hp} maxHp={100}
         mapMode={mapMode} onCycleMap={cycleMap}
-        onNewGame={handleNewGame} onOpenShop={handleOpenShop}
+        onGoHome={handleGoHome} onNewGame={handleNewGame} onOpenShop={handleOpenShop}
         onOpenInventory={() => setShowInventory(v => !v)}
         onAttack={handleAttack}
         canShop={canShop}
@@ -424,7 +430,8 @@ export default function App() {
       <WindEffect />
       {pawsActive && <PawOverlay escapeCount={pawEscCount} />}
 
-      {mapMode === 2 && (
+      {/* mapMode 0 = minimap on, 1 = full GeoMap, 2 = no map */}
+      {mapMode === 0 && (
         <Minimap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} />
       )}
       {mapMode === 1 && (

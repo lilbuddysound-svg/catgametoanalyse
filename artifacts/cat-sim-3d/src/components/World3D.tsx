@@ -15,7 +15,7 @@ import {
   loadTiles, saveTile, saveTiles, savePosition, loadPosition,
   type SavedTile, type GearSet, type Currency,
 } from "@/lib/storage";
-import { getOSMTileType, loadOSMCache, floodFillWater } from "@/lib/osm";
+import { getOSMTileType, loadOSMCache, saveOSMCache, fetchOSMTileMap, floodFillWater } from "@/lib/osm";
 import { input } from "@/lib/input";
 
 const RENDER_RADIUS = 2;
@@ -134,10 +134,12 @@ function SceneEnvironment({
   const tgtFogC = useRef(new THREE.Color(biome.fogColor));
   const tgtAmbC = useRef(new THREE.Color(biome.ambientColor));
   const tgtSunC = useRef(new THREE.Color(biome.sunColor));
+  const FOG_FAR_CAP = 320; // cap so edge tiles are always hidden by fog
+  const clampGrav = (g: number) => Math.min(Math.max(g, 0.8), 1.22); // ±22% gravity variance only
   const tgtFogN = useRef(biome.fogNear * variant.fogMultiplier);
-  const tgtFogF = useRef(biome.fogFar  * variant.fogMultiplier);
+  const tgtFogF = useRef(Math.min(biome.fogFar * variant.fogMultiplier, FOG_FAR_CAP));
   const tgtAmbI = useRef(biome.ambientIntensity); const tgtSunI = useRef(biome.sunIntensity);
-  const tgtGrav = useRef(-22 * variant.gravityMultiplier);
+  const tgtGrav = useRef(-22 * clampGrav(variant.gravityMultiplier));
 
   const dayTime    = useRef(variant.dayTimeOffset ?? 8);
   const updateTick = useRef(0);
@@ -146,9 +148,9 @@ function SceneEnvironment({
     tgtSky.current.set(biome.sky);       tgtFogC.current.set(biome.fogColor);
     tgtAmbC.current.set(biome.ambientColor); tgtSunC.current.set(biome.sunColor);
     tgtFogN.current = biome.fogNear * variant.fogMultiplier;
-    tgtFogF.current = biome.fogFar  * variant.fogMultiplier;
+    tgtFogF.current = Math.min(biome.fogFar * variant.fogMultiplier, FOG_FAR_CAP);
     tgtAmbI.current = biome.ambientIntensity; tgtSunI.current = biome.sunIntensity;
-    tgtGrav.current = -22 * variant.gravityMultiplier;
+    tgtGrav.current = -22 * clampGrav(variant.gravityMultiplier);
   }, [biome, variant]);
 
   useEffect(() => {
@@ -178,8 +180,9 @@ function SceneEnvironment({
     curAmbI.current += (tgtAmbI.current - curAmbI.current) * L;
     curSunI.current += (tgtSunI.current - curSunI.current) * L;
 
-    const finalSky = curSky.current.clone().lerp(DUSK_COL, duskFac * 0.38).lerp(NIGHT_COL, nightBlend * 0.93);
-    const finalFog = curFogC.current.clone().lerp(DUSK_COL, duskFac * 0.28).lerp(NIGHT_COL, nightBlend * 0.88);
+    // 60% less darkness: nightBlend multipliers reduced by 0.6
+    const finalSky = curSky.current.clone().lerp(DUSK_COL, duskFac * 0.38).lerp(NIGHT_COL, nightBlend * 0.37);
+    const finalFog = curFogC.current.clone().lerp(DUSK_COL, duskFac * 0.28).lerp(NIGHT_COL, nightBlend * 0.35);
 
     if (scene.background instanceof THREE.Color) scene.background.copy(finalSky);
     if (scene.fog instanceof THREE.Fog) {
@@ -194,9 +197,9 @@ function SceneEnvironment({
       sunRef.current.intensity = curSunI.current * dayFac;
     }
     if (ambRef.current) {
-      // Cat night vision: minimum 0.65 so floor/objects always visible, greenish at night
-      ambRef.current.color.copy(curAmbC.current.clone().lerp(NIGHT_AMB, nightBlend * 0.88));
-      ambRef.current.intensity = Math.max(0.65, curAmbI.current * (dayFac * 0.9 + 0.1) + nightBlend * 0.55);
+      // Night vision: minimum 1.05 (60% less dark than before), gentle tint
+      ambRef.current.color.copy(curAmbC.current.clone().lerp(NIGHT_AMB, nightBlend * 0.35));
+      ambRef.current.intensity = Math.max(1.05, curAmbI.current * (dayFac * 0.9 + 0.1) + nightBlend * 0.65);
     }
     if (starMatRef.current) {
       starMatRef.current.opacity = Math.min(1, Math.max(0, nightBlend - 0.08) * 1.2);
@@ -233,6 +236,57 @@ function SceneEnvironment({
         <pointsMaterial ref={starMatRef} color="white" size={2} sizeAttenuation opacity={0} transparent />
       </points>
     </>
+  );
+}
+
+// Cat house at spawn tile center
+function CatHouse() {
+  const hx = 75 + 22, hz = 75 - 8; // slightly to the side of spawn
+  const wallColor  = "#c8a07a";
+  const roofColor  = "#7a3820";
+  const doorColor  = "#4a2810";
+  return (
+    <group position={[hx, 0, hz]}>
+      {/* Walls */}
+      <mesh position={[0, 1.4, 0]} castShadow receiveShadow>
+        <boxGeometry args={[4.2, 2.8, 3.8]} />
+        <meshStandardMaterial color={wallColor} roughness={0.85} />
+      </mesh>
+      {/* Roof (two wedge halves) */}
+      <mesh position={[0, 3.25, 0]} rotation={[0, 0, 0]} castShadow>
+        <boxGeometry args={[4.8, 0.22, 4.4]} />
+        <meshStandardMaterial color={roofColor} roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 3.8, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
+        <boxGeometry args={[3.4, 1.1, 3.4]} />
+        <meshStandardMaterial color={roofColor} roughness={0.75} />
+      </mesh>
+      {/* Door */}
+      <mesh position={[0, 0.9, 1.91]} castShadow>
+        <boxGeometry args={[0.9, 1.8, 0.1]} />
+        <meshStandardMaterial color={doorColor} roughness={0.9} />
+      </mesh>
+      {/* Window left */}
+      <mesh position={[-1.3, 1.55, 1.92]}>
+        <boxGeometry args={[0.7, 0.7, 0.06]} />
+        <meshStandardMaterial color="#aaddff" transparent opacity={0.7} roughness={0.1} />
+      </mesh>
+      {/* Window right */}
+      <mesh position={[1.3, 1.55, 1.92]}>
+        <boxGeometry args={[0.7, 0.7, 0.06]} />
+        <meshStandardMaterial color="#aaddff" transparent opacity={0.7} roughness={0.1} />
+      </mesh>
+      {/* Chimney */}
+      <mesh position={[1.2, 4.2, -0.8]} castShadow>
+        <boxGeometry args={[0.55, 1.2, 0.55]} />
+        <meshStandardMaterial color="#6a4030" roughness={0.9} />
+      </mesh>
+      {/* Name sign */}
+      <mesh position={[0, 0.3, 2.0]}>
+        <boxGeometry args={[2.0, 0.4, 0.08]} />
+        <meshStandardMaterial color="#d4a878" roughness={0.8} />
+      </mesh>
+    </group>
   );
 }
 
@@ -317,7 +371,7 @@ function Scene({
         <WeatherSystem weather={currentVariant.weather} />
         <CuboidCollider args={[8000, 1, 8000]} position={[0, -5, 0]} />
         {tiles.map(({ tx, tz, isFog, type }) => (
-          <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} />
+          <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} fogColor={biome.fogColor} />
         ))}
         <Cat3D
           catRef={catRef}
@@ -339,6 +393,7 @@ function Scene({
         catRef={catRef}
         onCollect={onCollect}
       />
+      <CatHouse />
       <Birds catRef={catRef} />
       <ProjectilesLayer projRef={projRef} />
       <CameraRig catRef={catRef} />
@@ -369,6 +424,7 @@ export function World3D({
   const saveTimerRef = useRef(0);
   const projRef      = useRef<ProjectileData[]>([]);
   const shopCooldown = useRef(0);
+  const osmMapRef    = useRef<Map<string, TileEnvType> | null>(null);
 
   const currentTileType: TileEnvType =
     (visitedTiles[`${currentTile.x}:${currentTile.z}`]?.type as TileEnvType) ?? "PLAINS";
@@ -377,6 +433,31 @@ export function World3D({
 
   useEffect(() => {
     loadOSMCache();
+    // Request GPS → fetch real-world OSM terrain map for the local area
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const origin = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          // Store origin so GeoMap and Minimap can render OSM tile images
+          const cached = loadOSMCache();
+          const needRefetch = !cached ||
+            Math.abs((cached.origin?.lat ?? 0) - origin.lat) > 0.02 ||
+            Math.abs((cached.origin?.lon ?? 0) - origin.lon) > 0.02;
+          if (needRefetch) {
+            try {
+              const map = await fetchOSMTileMap(origin);
+              saveOSMCache(map, origin);
+              osmMapRef.current = map;
+            } catch {
+              // OSM fetch failed silently — terrain falls back to procedural
+            }
+          }
+        },
+        () => { /* GPS denied or unavailable — proceed with procedural terrain */ },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+      );
+    }
+
     const saved = loadPosition();
     if (saved && catRef.current) catRef.current.position.set(saved.x, saved.y, saved.z);
 
@@ -394,7 +475,6 @@ export function World3D({
     return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
   }, []);
 
-  const osmMapRef = useRef<Map<string, TileEnvType> | null>(null);
   const getOSMMap = useCallback((): Map<string, TileEnvType> => {
     if (!osmMapRef.current) {
       const cached = loadOSMCache();
