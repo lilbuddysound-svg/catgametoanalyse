@@ -7,24 +7,26 @@ import { GeoMap } from "@/components/GeoMap";
 import { Minimap } from "@/components/Minimap";
 import { Inventory } from "@/components/Inventory";
 import { Shop, type ShopItem } from "@/components/Shop";
+import { PawOverlay } from "@/components/PawOverlay";
 import type { CurrencyType } from "@/components/Collectibles";
 import {
   loadCat, saveCat, clearAll, loadTiles,
   loadCurrency, saveCurrency, loadGear, saveGear,
+  loadEquipped, saveEquipped,
   loadCustomization, saveCustomization,
   type SavedTile, type Currency, type GearSet, type CatCustomization,
 } from "@/lib/storage";
 import { tileTypeFromCoords, type TileEnvType } from "@/lib/rng";
 
 const CAT_COLORS = [
-  { name: "Ginger",    value: "#d4956e" },
-  { name: "Grey",      value: "#8a8a92" },
-  { name: "Black",     value: "#1e1e24" },
-  { name: "White",     value: "#ece8e0" },
-  { name: "Calico",    value: "#c87840" },
-  { name: "Siamese",   value: "#c4a88c" },
-  { name: "Blue",      value: "#6a8aaa" },
-  { name: "Tabby",     value: "#8a6835" },
+  { name: "Ginger",  value: "#d4956e" },
+  { name: "Grey",    value: "#8a8a92" },
+  { name: "Black",   value: "#1e1e24" },
+  { name: "White",   value: "#ece8e0" },
+  { name: "Calico",  value: "#c87840" },
+  { name: "Siamese", value: "#c4a88c" },
+  { name: "Blue",    value: "#6a8aaa" },
+  { name: "Tabby",   value: "#8a6835" },
 ];
 
 const ATTACK_TYPES = [
@@ -169,14 +171,18 @@ export default function App() {
   const [tilesVisited, setTilesVisited] = useState(() => Object.keys(loadTiles()).length || 1);
   const [visitedSnapshot, setVisitedSnapshot] = useState<Record<string, SavedTile>>({});
 
-  // 0=hidden 1=full 2=minimap
-  const [mapMode, setMapMode]   = useState<0 | 1 | 2>(0);
+  const [mapMode, setMapMode]     = useState<0 | 1 | 2>(0);
   const [showInventory, setShowInventory] = useState(false);
-  const [showShop, setShowShop] = useState(false);
+  const [showShop, setShowShop]   = useState(false);
   const [isTransformed, setIsTransformed] = useState(false);
-  const [dayTime, setDayTime]   = useState(8);
-  const [currency, setCurrency] = useState<Currency>(() => loadCurrency());
-  const [gear, setGear]         = useState<GearSet>(() => loadGear());
+  const [dayTime, setDayTime]     = useState(8);
+  const [currency, setCurrency]   = useState<Currency>(() => loadCurrency());
+  const [gear, setGear]           = useState<GearSet>(() => loadGear());
+  const [equipped, setEquipped]   = useState<GearSet>(() => loadEquipped());
+
+  // Paw-grab overlay state
+  const [pawsActive, setPawsActive]   = useState(false);
+  const [pawEscCount, setPawEscCount] = useState(0);
 
   const level        = getLevel(tilesVisited);
   const prevLevelRef = useRef(level);
@@ -255,6 +261,25 @@ export default function App() {
     });
   }, []);
 
+  const handleEquip = useCallback((key: keyof GearSet, equip: boolean) => {
+    setEquipped(prev => {
+      const next = { ...prev, [key]: equip };
+      saveEquipped(next);
+      return next;
+    });
+  }, []);
+
+  const handlePawsChange = useCallback((active: boolean, count: number) => {
+    setPawsActive(active);
+    setPawEscCount(count);
+  }, []);
+
+  // Night vision CSS filter — applied only to the 3D canvas wrapper
+  const isNight = dayTime < 5.5 || dayTime > 20.5;
+  const nvFilter = isNight
+    ? "brightness(2.0) hue-rotate(98deg) saturate(0.48) contrast(1.1)"
+    : "none";
+
   const canShop = currentType === "MARKET_BAZAAR";
 
   if (!catName || !custom) return <SetupScreen onStart={handleStart} />;
@@ -263,18 +288,23 @@ export default function App() {
 
   return (
     <>
-      <World3D
-        isTransformed={isTransformed}
-        furColor={custom.furColor}
-        attackType={custom.attackType}
-        gear={gear}
-        level={level}
-        onTileChange={handleTileChange}
-        getCurrentTile={handleGetCurrentTile}
-        onDayTimeChange={handleDayTimeChange}
-        onCollect={handleCollect}
-        onOpenShop={handleOpenShop}
-      />
+      {/* Night vision wrapper — only applies to the 3D canvas, not HUD */}
+      <div style={{ position: "fixed", inset: 0, filter: nvFilter, transition: "filter 3s ease" }}>
+        <World3D
+          isTransformed={isTransformed}
+          furColor={custom.furColor}
+          attackType={custom.attackType}
+          equipped={equipped}
+          level={level}
+          onTileChange={handleTileChange}
+          getCurrentTile={handleGetCurrentTile}
+          onDayTimeChange={handleDayTimeChange}
+          onCollect={handleCollect}
+          onOpenShop={handleOpenShop}
+          onPawsChange={handlePawsChange}
+        />
+      </div>
+
       <HUD3D
         catName={catName}
         tileX={currentTile.x} tileZ={currentTile.z}
@@ -287,7 +317,11 @@ export default function App() {
         canShop={canShop}
         isInWater={currentType === "RIVER" || currentType === "SEA"}
       />
+
       {!anyModalOpen && <MobileControls />}
+
+      {pawsActive && <PawOverlay escapeCount={pawEscCount} />}
+
       {mapMode === 2 && (
         <Minimap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} />
       )}
@@ -295,7 +329,7 @@ export default function App() {
         <GeoMap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} onClose={cycleMap} />
       )}
       {showInventory && (
-        <Inventory currency={currency} gear={gear} onClose={() => setShowInventory(false)} />
+        <Inventory currency={currency} gear={gear} equipped={equipped} onClose={() => setShowInventory(false)} onEquip={handleEquip} />
       )}
       {showShop && (
         <Shop currency={currency} gear={gear} onBuy={handleBuy} onClose={() => setShowShop(false)} />

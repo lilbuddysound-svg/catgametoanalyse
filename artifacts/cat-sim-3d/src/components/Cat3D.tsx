@@ -5,6 +5,8 @@ import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { input } from "@/lib/input";
 import type { GearSet } from "@/lib/storage";
+import { sounds } from "@/lib/sounds";
+import { pawState } from "@/lib/pawState";
 
 const CAT_SPEED       = 14;
 const CAT_RUN_SPEED   = 28;
@@ -17,7 +19,7 @@ const RESPAWN_Y       = 4;
 const IDLE_GROOM      = 5.5;
 const HISS_DURATION   = 1.4;
 const ATTACK_DURATION = 0.45;
-const SWIM_TARGET     = 0.88; // physics center y when swimming (visual y = SWIM_TARGET - 0.7 ≈ water plane 0.18)
+const SWIM_TARGET     = 0.88;
 
 export interface AttackEvent {
   type: string;
@@ -30,15 +32,16 @@ interface Props {
   isTransformed?: boolean;
   furColor?: string;
   attackType?: string;
-  gear?: GearSet;
+  equipped?: GearSet;
   isInWater?: boolean;
   level?: number;
   onAttackFired?: (ev: AttackEvent) => void;
+  onPawsChange?: (active: boolean, escapeCount: number) => void;
 }
 
 export function Cat3D({
   catRef, isTransformed, furColor = "#d4956e", attackType = "paw",
-  gear, isInWater = false, level = 1, onAttackFired,
+  equipped, isInWater = false, level = 1, onAttackFired, onPawsChange,
 }: Props) {
   const rbRef         = useRef<RapierRigidBody>(null!);
   const rotation      = useRef(0);
@@ -50,6 +53,19 @@ export function Cat3D({
   const hissTime      = useRef(0);
   const attackTime    = useRef(0);
 
+  // Swimming & shake
+  const wasSwimming   = useRef(false);
+  const shakeTime     = useRef(0);
+  const swimSndTimer  = useRef(0);
+
+  // Footstep sound
+  const stepTimer     = useRef(0);
+
+  // Paw grab
+  const jumpHeldTime  = useRef(0);
+  const pawGrabbing   = useRef(false);
+  const pawEscCount   = useRef(0);
+
   const legFLRef   = useRef<THREE.Mesh>(null);
   const legFRRef   = useRef<THREE.Mesh>(null);
   const legBLRef   = useRef<THREE.Mesh>(null);
@@ -59,6 +75,7 @@ export function Cat3D({
   const bodyRef    = useRef<THREE.Mesh>(null);
   const bodyAnimRef = useRef<THREE.Group>(null);
   const pawFLRef   = useRef<THREE.Mesh>(null);
+  const pawFRRef   = useRef<THREE.Mesh>(null);
   const hissRingRef = useRef<THREE.Mesh>(null);
 
   const scale = isTransformed ? 2.2 : 1;
@@ -74,79 +91,143 @@ export function Cat3D({
       return;
     }
 
-    // Swimming buoyancy — hold cat at water surface (half-submerged)
-    if (isInWater && level >= 5) {
-      const diff = SWIM_TARGET - pos.y;
-      if (diff > 0.04) rb.applyImpulse({ x: 0, y: 24 * delta, z: 0 }, true);
-      else if (diff < -0.35) rb.applyImpulse({ x: 0, y: -10 * delta, z: 0 }, true);
-    }
-
-    const isMoving   = input.forward || input.backward;
-    const isAnyInput = isMoving || input.left || input.right || input.jump;
-    const isSneaking = input.sneak;
+    const isSwimming = isInWater && level >= 5;
     const isHissing  = hissTime.current > 0;
     const isAttacking = attackTime.current > 0;
 
-    if (input.left)  rotation.current += CAT_TURN_SPEED * delta * (isSneaking ? 0.65 : 1);
-    if (input.right) rotation.current -= CAT_TURN_SPEED * delta * (isSneaking ? 0.65 : 1);
-
-    let speed = isSneaking ? CAT_SNEAK_SPEED : input.run ? CAT_RUN_SPEED : CAT_SPEED;
-    if (isHissing) speed *= 0.4;
-
-    const vel = rb.linvel();
-    jumpCooldown.current = Math.max(0, jumpCooldown.current - delta);
-    const isGrounded = vel.y >= -1.5 && vel.y <= 2.5 && jumpCooldown.current <= 0;
-
-    let vx = 0, vz = 0;
-    if (input.forward) {
-      vx = Math.sin(rotation.current) * speed;
-      vz = Math.cos(rotation.current) * speed;
-    } else if (input.backward) {
-      vx = -Math.sin(rotation.current) * speed * 0.45;
-      vz = -Math.cos(rotation.current) * speed * 0.45;
+    // --- Post-swim shake trigger ---
+    if (!isSwimming && wasSwimming.current) {
+      shakeTime.current = 1.1;
+      sounds.shake();
     }
+    wasSwimming.current = isSwimming;
 
-    const jumpForce = isSneaking ? SNEAK_JUMP : JUMP_FORCE;
-    if (input.jump && !input.jumpConsumed && isGrounded) {
-      rb.setLinvel({ x: vx, y: jumpForce, z: vz }, true);
-      input.jumpConsumed = true;
-      jumpCooldown.current = 0.28;
-      isGrooming.current = false;
-      idleTime.current = 0;
+    // --- Rotation (always) ---
+    const turnMult = isSwimming ? 0.7 : input.sneak ? 0.65 : 1;
+    if (input.left)  rotation.current += CAT_TURN_SPEED * delta * turnMult;
+    if (input.right) rotation.current -= CAT_TURN_SPEED * delta * turnMult;
+
+    const isSneaking = input.sneak && !isSwimming;
+    const isMoving   = input.forward || input.backward;
+    const isAnyInput = isMoving || input.left || input.right;
+
+    if (isSwimming) {
+      // ---- SWIMMING: simple surface lock, no Rapier physics ----
+      const spd = input.run ? 5.5 : 3.2;
+      let nx = pos.x, nz = pos.z;
+      if (input.forward)  { nx += Math.sin(rotation.current) * spd * delta; nz += Math.cos(rotation.current) * spd * delta; }
+      if (input.backward) { nx -= Math.sin(rotation.current) * spd * 0.42 * delta; nz -= Math.cos(rotation.current) * spd * 0.42 * delta; }
+      rb.setTranslation({ x: nx, y: SWIM_TARGET, z: nz }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      catRef.current.position.set(nx, SWIM_TARGET - 0.7 * scale, nz);
+      catRef.current.rotation.y = rotation.current;
+
+      // Swim sound
+      swimSndTimer.current -= delta;
+      if (swimSndTimer.current <= 0 && isMoving) { sounds.swim(); swimSndTimer.current = 0.55; }
+
     } else {
-      rb.setLinvel({ x: vx, y: vel.y, z: vz }, true);
+      // ---- LAND MOVEMENT ----
+      let speed = isSneaking ? CAT_SNEAK_SPEED : input.run ? CAT_RUN_SPEED : CAT_SPEED;
+      if (isHissing) speed *= 0.4;
+
+      const vel = rb.linvel();
+      jumpCooldown.current = Math.max(0, jumpCooldown.current - delta);
+      const isGrounded = vel.y >= -1.5 && vel.y <= 2.5 && jumpCooldown.current <= 0;
+
+      let vx = 0, vz = 0;
+      if (input.forward)  { vx = Math.sin(rotation.current) * speed; vz = Math.cos(rotation.current) * speed; }
+      if (input.backward) { vx = -Math.sin(rotation.current) * speed * 0.45; vz = -Math.cos(rotation.current) * speed * 0.45; }
+
+      // Paw grab: hold jump while airborne
+      if (!isGrounded && input.jump) {
+        jumpHeldTime.current += delta;
+        if (jumpHeldTime.current > 0.42 && !pawGrabbing.current) {
+          pawGrabbing.current = true;
+          pawEscCount.current = 0;
+          pawState.active = true;
+          sounds.pawActivate();
+          onPawsChange?.(true, 0);
+        }
+      } else {
+        if (isGrounded) {
+          jumpHeldTime.current = 0;
+          if (pawGrabbing.current) {
+            pawGrabbing.current = false;
+            pawState.active = false;
+            onPawsChange?.(false, 0);
+          }
+        }
+      }
+
+      if (pawGrabbing.current) {
+        rb.setLinvel({ x: 0, y: -0.1, z: 0 }, true);
+        if (input.jump && !input.jumpConsumed) {
+          pawEscCount.current++;
+          input.jumpConsumed = true;
+          onPawsChange?.(true, pawEscCount.current);
+          if (pawEscCount.current >= 5) {
+            pawGrabbing.current = false;
+            pawState.active = false;
+            pawEscCount.current = 0;
+            rb.setLinvel({ x: 0, y: JUMP_FORCE * 0.7, z: 0 }, true);
+            onPawsChange?.(false, 0);
+          }
+        }
+      } else if (input.jump && !input.jumpConsumed && isGrounded) {
+        const jf = isSneaking ? SNEAK_JUMP : JUMP_FORCE;
+        rb.setLinvel({ x: vx, y: jf, z: vz }, true);
+        input.jumpConsumed = true;
+        jumpCooldown.current = 0.28;
+        isGrooming.current = false;
+        idleTime.current = 0;
+        jumpHeldTime.current = 0;
+      } else {
+        rb.setLinvel({ x: vx, y: vel.y, z: vz }, true);
+      }
+
+      // Footstep sound
+      if (isGrounded && isMoving) {
+        stepTimer.current -= delta;
+        if (stepTimer.current <= 0) {
+          sounds.footstep();
+          stepTimer.current = isSneaking ? 0.38 : input.run ? 0.16 : 0.26;
+        }
+      } else {
+        stepTimer.current = 0;
+      }
+
+      const sneakY = isSneaking ? -0.28 * scale : 0;
+      catRef.current.position.set(pos.x, pos.y - 0.7 * scale + sneakY, pos.z);
+      catRef.current.rotation.y = rotation.current;
     }
 
-    // Hiss trigger
+    // --- Hiss / Attack triggers ---
     if (input.hiss && hissTime.current <= 0) {
       hissTime.current = HISS_DURATION;
       input.hiss = false;
+      sounds.hiss();
     }
     if (hissTime.current > 0) hissTime.current -= delta;
 
-    // Attack trigger
     if (input.attack && !input.attackConsumed && attackTime.current <= 0) {
       attackTime.current = ATTACK_DURATION;
       input.attackConsumed = true;
+      sounds.attack();
       if (attackType !== "paw" && onAttackFired && catRef.current) {
-        const fwd = new THREE.Vector3(
-          Math.sin(rotation.current), 0, Math.cos(rotation.current)
-        );
+        const fwd = new THREE.Vector3(Math.sin(rotation.current), 0, Math.cos(rotation.current));
         onAttackFired({ type: attackType, position: catRef.current.position.clone().add(new THREE.Vector3(0, 1.5, 0)), direction: fwd });
       }
     }
     if (attackTime.current > 0) attackTime.current -= delta;
 
-    const sneakYOffset = isSneaking ? -0.28 * scale : 0;
-    catRef.current.position.set(pos.x, pos.y - 0.7 * scale + sneakYOffset, pos.z);
-    catRef.current.rotation.y = rotation.current;
-
-    if (isAnyInput) {
+    // --- Walk / idle timing ---
+    if (isAnyInput && !isSwimming) {
       walkTime.current += delta * (isSneaking ? 3.5 : input.run ? 10 : 6) * (input.forward ? 1 : -1);
       idleTime.current = 0;
       isGrooming.current = false;
       groomTime.current = 0;
-    } else {
+    } else if (!isSwimming) {
       idleTime.current += delta;
       if (idleTime.current > IDLE_GROOM && !isGrooming.current) {
         isGrooming.current = true; groomTime.current = 0;
@@ -155,9 +236,13 @@ export function Cat3D({
         groomTime.current += delta;
         if (groomTime.current > 6) { isGrooming.current = false; groomTime.current = 0; idleTime.current = 0; }
       }
+    } else {
+      // swimming walk cycle
+      walkTime.current += delta * (isMoving ? 4 : 1);
     }
 
-    const swing = Math.sin(walkTime.current) * (isMoving ? (isSneaking ? 0.35 : 0.55) : 0) * (input.run ? 1.4 : 1);
+    // --- Leg swing ---
+    const swing = Math.sin(walkTime.current) * (isMoving || isSwimming ? (isSneaking ? 0.35 : 0.55) : 0) * (input.run ? 1.4 : 1);
     if (legFLRef.current) legFLRef.current.rotation.x = swing;
     if (legBRRef.current) legBRRef.current.rotation.x = swing;
     if (legFRRef.current) legFRRef.current.rotation.x = -swing;
@@ -168,11 +253,18 @@ export function Cat3D({
       tailRef.current.rotation.z = base + Math.sin(walkTime.current * 0.5) * (isHissing ? 0.8 : 0.35);
     }
 
+    // --- Body animation ---
     if (bodyAnimRef.current) {
-      if (isInWater && level >= 5) {
-        bodyAnimRef.current.rotation.x = THREE.MathUtils.lerp(bodyAnimRef.current.rotation.x, -0.22, 0.08);
-        bodyAnimRef.current.position.y = Math.sin(walkTime.current * 0.8) * 0.06;
-        bodyAnimRef.current.rotation.z = Math.sin(walkTime.current * 0.5) * 0.06;
+      if (shakeTime.current > 0) {
+        shakeTime.current -= delta;
+        const s = shakeTime.current / 1.1;
+        bodyAnimRef.current.rotation.z = Math.sin(shakeTime.current * 38) * 0.24 * s;
+        bodyAnimRef.current.rotation.x = Math.sin(shakeTime.current * 22) * 0.1 * s;
+        bodyAnimRef.current.position.y = 0;
+      } else if (isSwimming) {
+        bodyAnimRef.current.rotation.x = THREE.MathUtils.lerp(bodyAnimRef.current.rotation.x, -0.18, 0.07);
+        bodyAnimRef.current.position.y = Math.sin(walkTime.current * 0.9) * 0.05;
+        bodyAnimRef.current.rotation.z = Math.sin(walkTime.current * 0.6) * 0.05;
       } else if (isSneaking) {
         bodyAnimRef.current.rotation.x = 0.18;
         bodyAnimRef.current.position.y = 0;
@@ -199,6 +291,7 @@ export function Cat3D({
       }
     }
 
+    // --- Head animation ---
     if (headRef.current) {
       if (isHissing) {
         headRef.current.rotation.x = THREE.MathUtils.lerp(headRef.current.rotation.x, -0.32, 0.2);
@@ -218,14 +311,17 @@ export function Cat3D({
       }
     }
 
-    // Paw attack animation
-    if (pawFLRef.current) {
+    // --- Paw attack animation (dramatic double-swipe) ---
+    if (pawFLRef.current && pawFRRef.current) {
       if (isAttacking && attackType === "paw") {
         const t = 1 - attackTime.current / ATTACK_DURATION;
-        const extend = Math.sin(t * Math.PI) * 0.7;
-        pawFLRef.current.position.z = 0.5 + extend;
-        pawFLRef.current.position.y = 0.38 + extend * 0.5;
-        pawFLRef.current.rotation.x = -extend * 1.2;
+        const ext = Math.sin(t * Math.PI) * 0.85;
+        pawFLRef.current.position.z = 0.5 + ext;
+        pawFLRef.current.position.y = 0.38 + ext * 0.45;
+        pawFLRef.current.rotation.x = -ext * 1.4;
+        pawFRRef.current.position.z = 0.5 + ext * 0.75;
+        pawFRRef.current.position.y = 0.38 + ext * 0.35;
+        pawFRRef.current.rotation.x = -ext * 1.1;
       } else if (isGrooming.current) {
         const gt = groomTime.current;
         const gp = Math.floor(gt / 1.5) % 4;
@@ -233,17 +329,22 @@ export function Cat3D({
           pawFLRef.current.position.y = 0.65 + Math.sin(gt * 4) * 0.1;
           pawFLRef.current.position.z = 0.5 + Math.sin(gt * 4) * 0.15;
           pawFLRef.current.rotation.x = -1.0 + Math.sin(gt * 4) * 0.3;
+          pawFRRef.current.position.y = 0.38; pawFRRef.current.position.z = 0.5; pawFRRef.current.rotation.x = swing;
         } else {
           pawFLRef.current.position.y = 0.38; pawFLRef.current.position.z = 0.5; pawFLRef.current.rotation.x = swing;
+          pawFRRef.current.position.y = 0.38; pawFRRef.current.position.z = 0.5; pawFRRef.current.rotation.x = -swing;
         }
       } else {
         pawFLRef.current.position.y  = THREE.MathUtils.lerp(pawFLRef.current.position.y, 0.38, 0.15);
         pawFLRef.current.position.z  = THREE.MathUtils.lerp(pawFLRef.current.position.z, 0.5, 0.15);
         pawFLRef.current.rotation.x  = swing;
+        pawFRRef.current.position.y  = THREE.MathUtils.lerp(pawFRRef.current.position.y, 0.38, 0.15);
+        pawFRRef.current.position.z  = THREE.MathUtils.lerp(pawFRRef.current.position.z, 0.5, 0.15);
+        pawFRRef.current.rotation.x  = -swing;
       }
     }
 
-    // Hiss ring visual
+    // --- Hiss ring ---
     if (hissRingRef.current) {
       const ht = hissTime.current;
       if (ht > 0) {
@@ -257,24 +358,16 @@ export function Cat3D({
     }
   });
 
-  const actualFur   = isTransformed ? "#ff8c00" : furColor;
-  const eyeColor    = isTransformed ? "#ff0000" : "#2c4a1e";
-  const bellyColor  = isTransformed ? "#ffa040" : lightenHex(furColor, 0.35);
+  const actualFur  = isTransformed ? "#ff8c00" : furColor;
+  const eyeColor   = isTransformed ? "#ff0000" : "#2c4a1e";
+  const bellyColor = lightenHex(furColor, 0.35);
 
-  const gearHelmet   = gear?.helmet   ?? false;
-  const gearGlasses  = gear?.glasses  ?? false;
-  const gearNecklace = gear?.necklace ?? false;
-  const gearWristband= gear?.wristband?? false;
-  const gearTailband = gear?.tailband ?? false;
-  const gearTunic    = gear?.tunic    ?? false;
-  const gearArmor    = gear?.armor    ?? false;
+  const eq = equipped ?? { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false };
 
   return (
     <>
-      <RigidBody
-        ref={rbRef} position={[0, 5, 0]} type="dynamic" lockRotations
-        friction={0.6} restitution={0} linearDamping={5} gravityScale={2}
-      >
+      <RigidBody ref={rbRef} position={[0, 5, 0]} type="dynamic" lockRotations
+        friction={0.6} restitution={0} linearDamping={5} gravityScale={2}>
         <CapsuleCollider args={[0.45 * scale, 0.55 * scale]} />
       </RigidBody>
 
@@ -290,18 +383,18 @@ export function Cat3D({
             <meshStandardMaterial color={bellyColor} roughness={0.7} />
           </mesh>
 
-          {/* Tunic overlay */}
-          {gearTunic && (
+          {/* Tunic */}
+          {eq.tunic && (
             <mesh position={[0, 0.9, 0]}>
               <boxGeometry args={[0.96, 0.72, 1.65]} />
-              <meshStandardMaterial color="#4a6aa8" roughness={0.4} transparent opacity={0.7} />
+              <meshStandardMaterial color="#4a6aa8" roughness={0.4} transparent opacity={0.75} />
             </mesh>
           )}
-          {/* Armor overlay */}
-          {gearArmor && (
+          {/* Armor */}
+          {eq.armor && (
             <mesh position={[0, 0.9, 0]}>
               <boxGeometry args={[1.02, 0.78, 1.7]} />
-              <meshStandardMaterial color="#5a5a6a" roughness={0.2} metalness={0.8} transparent opacity={0.85} />
+              <meshStandardMaterial color="#5a5a6a" roughness={0.2} metalness={0.85} transparent opacity={0.88} />
             </mesh>
           )}
 
@@ -318,11 +411,11 @@ export function Cat3D({
                 <meshStandardMaterial color={actualFur} roughness={0.8} />
               </mesh>
             ))}
-            {/* Eyes */}
+            {/* Eyes — large pupils for night-adapted look */}
             {([-0.15, 0.15] as number[]).map((ex, i) => (
               <mesh key={`eye${i}`} position={[ex, 1.5, 0.88]}>
-                <sphereGeometry args={[0.08, 8, 8]} />
-                <meshStandardMaterial color={eyeColor} roughness={0.1} metalness={0.5} />
+                <sphereGeometry args={[0.09, 8, 8]} />
+                <meshStandardMaterial color={eyeColor} roughness={0.05} metalness={0.6} emissive={eyeColor} emissiveIntensity={0.35} />
               </mesh>
             ))}
             {/* Nose */}
@@ -337,16 +430,15 @@ export function Cat3D({
                 <meshStandardMaterial color="#e8e0d8" roughness={0.5} />
               </mesh>
             ))}
-
             {/* Helmet */}
-            {gearHelmet && (
+            {eq.helmet && (
               <mesh position={[0, 1.82, 0.52]}>
                 <cylinderGeometry args={[0.42, 0.45, 0.25, 8]} />
                 <meshStandardMaterial color="#4a7aaa" roughness={0.3} metalness={0.6} />
               </mesh>
             )}
             {/* Glasses */}
-            {gearGlasses && (
+            {eq.glasses && (
               <group position={[0, 1.5, 0.9]}>
                 {([-0.18, 0.18] as number[]).map((ex, i) => (
                   <mesh key={i} position={[ex, 0, 0]}>
@@ -357,13 +449,12 @@ export function Cat3D({
               </group>
             )}
             {/* Necklace */}
-            {gearNecklace && (
+            {eq.necklace && (
               <mesh position={[0, 1.25, 0.52]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[0.3, 0.045, 6, 16]} />
-                <meshStandardMaterial color="#ffd700" metalness={0.9} roughness={0.1} emissive="#ff8800" emissiveIntensity={0.2} />
+                <meshStandardMaterial color="#ffd700" metalness={0.9} roughness={0.1} emissive="#ff8800" emissiveIntensity={0.25} />
               </mesh>
             )}
-
             {/* Hiss ring */}
             <mesh ref={hissRingRef} position={[0, 1.42, 1.1]} rotation={[Math.PI / 2, 0, 0]} visible={false}>
               <torusGeometry args={[0.55, 0.04, 5, 20]} />
@@ -376,19 +467,20 @@ export function Cat3D({
             <boxGeometry args={[0.22, 0.75, 0.22]} />
             <meshStandardMaterial color={actualFur} roughness={0.8} />
           </mesh>
-          {/* Wristband on left paw */}
-          {gearWristband && (
-            <mesh position={[-0.35, 0.05, 0.5]} rotation={[0, 0, 0]}>
+          {/* Wristband */}
+          {eq.wristband && (
+            <mesh position={[-0.35, 0.05, 0.5]}>
               <torusGeometry args={[0.15, 0.04, 5, 12]} />
               <meshStandardMaterial color="#aa44cc" metalness={0.5} roughness={0.4} />
             </mesh>
           )}
 
           {/* Front right paw */}
-          <mesh ref={legFRRef} position={[0.35, 0.38, 0.5]} castShadow>
+          <mesh ref={pawFRRef} position={[0.35, 0.38, 0.5]} castShadow>
             <boxGeometry args={[0.22, 0.75, 0.22]} />
             <meshStandardMaterial color={actualFur} roughness={0.8} />
           </mesh>
+
           {/* Back paws */}
           <mesh ref={legBLRef} position={[-0.35, 0.38, -0.5]} castShadow>
             <boxGeometry args={[0.22, 0.75, 0.22]} />
@@ -404,8 +496,7 @@ export function Cat3D({
             <cylinderGeometry args={[0.05, 0.12, 1.1, 7]} />
             <meshStandardMaterial color={actualFur} roughness={0.8} />
           </mesh>
-          {/* Tailband */}
-          {gearTailband && (
+          {eq.tailband && (
             <mesh position={[0, 1.35, -0.82]} rotation={[0.4, 0, Math.PI / 2]}>
               <torusGeometry args={[0.1, 0.03, 5, 12]} />
               <meshStandardMaterial color="#ff66aa" roughness={0.4} metalness={0.4} />
@@ -428,5 +519,5 @@ function lightenHex(hex: string, amount: number): string {
     c.g = Math.min(1, c.g + amount * 0.5);
     c.b = Math.min(1, c.b + amount * 0.4);
     return `#${c.getHexString()}`;
-  } catch { return "#e8c4a0"; }
+  } catch { return "#ffffff"; }
 }

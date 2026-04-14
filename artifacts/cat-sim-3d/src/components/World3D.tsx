@@ -156,9 +156,9 @@ function SceneEnvironment({
     scene.fog = new THREE.Fog(biome.fogColor, biome.fogNear, biome.fogFar);
   }, []);
 
-  // Night vision: dark green (cat eyes) instead of near-black
-  const NIGHT_COL = useMemo(() => new THREE.Color("#040d06"), []);
-  const NIGHT_AMB = useMemo(() => new THREE.Color("#0c1a10"), []);
+  // Night vision: cats see in dark — ambient stays bright, greenish tint
+  const NIGHT_COL = useMemo(() => new THREE.Color("#07120a"), []);
+  const NIGHT_AMB = useMemo(() => new THREE.Color("#2a5038"), []);
   const DUSK_COL  = useMemo(() => new THREE.Color("#cc4411"), []);
   const DUSK_SUN  = useMemo(() => new THREE.Color("#ff7733"), []);
 
@@ -194,9 +194,9 @@ function SceneEnvironment({
       sunRef.current.intensity = curSunI.current * dayFac;
     }
     if (ambRef.current) {
-      // Cat night vision: keep minimum brightness 0.14, tint dark forest green
-      ambRef.current.color.copy(curAmbC.current.clone().lerp(NIGHT_AMB, nightBlend * 0.82));
-      ambRef.current.intensity = Math.max(0.14, curAmbI.current * (dayFac * 0.8 + 0.08)) + nightBlend * 0.06;
+      // Cat night vision: minimum 0.65 so floor/objects always visible, greenish at night
+      ambRef.current.color.copy(curAmbC.current.clone().lerp(NIGHT_AMB, nightBlend * 0.88));
+      ambRef.current.intensity = Math.max(0.65, curAmbI.current * (dayFac * 0.9 + 0.1) + nightBlend * 0.55);
     }
     if (starMatRef.current) {
       starMatRef.current.opacity = Math.min(1, Math.max(0, nightBlend - 0.08) * 1.2);
@@ -284,19 +284,20 @@ interface SceneProps {
   currentTileX: number; currentTileZ: number;
   currentTileType: TileEnvType; currentVariant: TileVariant;
   isTransformed: boolean; isInWater: boolean; level: number;
-  furColor: string; attackType: string; gear: GearSet;
+  furColor: string; attackType: string; equipped: GearSet;
   projRef: React.MutableRefObject<ProjectileData[]>;
   onFrame: () => void; onTimeUpdate: (t: number) => void;
   onCollect: (type: CurrencyType) => void;
   onAttackFired: (ev: AttackEvent) => void;
+  onPawsChange: (active: boolean, count: number) => void;
 }
 
 function FrameTicker({ onFrame }: { onFrame: () => void }) { useFrame(onFrame); return null; }
 
 function Scene({
   catRef, visitedTiles, currentTileX, currentTileZ, currentTileType, currentVariant,
-  isTransformed, isInWater, level, furColor, attackType, gear, projRef,
-  onFrame, onTimeUpdate, onCollect, onAttackFired,
+  isTransformed, isInWater, level, furColor, attackType, equipped, projRef,
+  onFrame, onTimeUpdate, onCollect, onAttackFired, onPawsChange,
 }: SceneProps) {
   const biome = BIOME_ATMOSPHERE[currentTileType] ?? BIOME_ATMOSPHERE.PLAINS;
 
@@ -325,8 +326,9 @@ function Scene({
           level={level}
           furColor={furColor}
           attackType={attackType}
-          gear={gear}
+          equipped={equipped}
           onAttackFired={onAttackFired}
+          onPawsChange={onPawsChange}
         />
       </Physics>
       <Collectibles
@@ -346,17 +348,18 @@ function Scene({
 
 interface Props {
   isTransformed?: boolean;
-  furColor: string; attackType: string; gear: GearSet; level: number;
+  furColor: string; attackType: string; equipped: GearSet; level: number;
   onTileChange: (tileX: number, tileZ: number, type: TileEnvType) => void;
   getCurrentTile: (tileX: number, tileZ: number) => void;
   onDayTimeChange: (t: number) => void;
   onCollect: (type: CurrencyType) => void;
   onOpenShop: () => void;
+  onPawsChange: (active: boolean, count: number) => void;
 }
 
 export function World3D({
-  isTransformed = false, furColor, attackType, gear, level,
-  onTileChange, getCurrentTile, onDayTimeChange, onCollect, onOpenShop,
+  isTransformed = false, furColor, attackType, equipped, level,
+  onTileChange, getCurrentTile, onDayTimeChange, onCollect, onOpenShop, onPawsChange,
 }: Props) {
   const catRef       = useRef<THREE.Group>(null!);
   const [visitedTiles, setVisitedTiles] = useState<Record<string, SavedTile>>(loadTiles);
@@ -463,10 +466,11 @@ export function World3D({
         currentTileX={currentTile.x} currentTileZ={currentTile.z}
         currentTileType={currentTileType} currentVariant={currentVariant}
         isTransformed={isTransformed} isInWater={isInWater} level={level}
-        furColor={furColor} attackType={attackType} gear={gear}
+        furColor={furColor} attackType={attackType} equipped={equipped}
         projRef={projRef}
         onFrame={handleFrame} onTimeUpdate={onDayTimeChange}
         onCollect={onCollect} onAttackFired={handleAttackFired}
+        onPawsChange={onPawsChange}
       />
     </Canvas>
   );

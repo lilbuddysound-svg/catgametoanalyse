@@ -6,6 +6,7 @@ const CAT_KEY      = "catSim3d_cat";
 const GPS_KEY      = "catSim3d_gps";
 const CURRENCY_KEY = "catSim3d_currency";
 const GEAR_KEY     = "catSim3d_gear";
+const EQUIPPED_KEY = "catSim3d_equipped";
 const CUSTOM_KEY   = "catSim3d_custom";
 
 export interface GpsOrigin { lat: number; lon: number; label?: string; }
@@ -42,8 +43,10 @@ export const loadCat          = (): CatProfile | null => ls(CAT_KEY, null);
 export const saveCat          = (c: CatProfile)    => ss(CAT_KEY, c);
 export const loadCurrency     = (): Currency => ls(CURRENCY_KEY, { feathers: 0, goldfish: 0, cotton: 0 });
 export const saveCurrency     = (c: Currency) => ss(CURRENCY_KEY, c);
-export const loadGear         = (): GearSet  => ls(GEAR_KEY, { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false });
+export const loadGear         = (): GearSet  => ls(GEAR_KEY,     { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false });
 export const saveGear         = (g: GearSet) => ss(GEAR_KEY, g);
+export const loadEquipped     = (): GearSet  => ls(EQUIPPED_KEY, { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false });
+export const saveEquipped     = (g: GearSet) => ss(EQUIPPED_KEY, g);
 export const loadCustomization = (): CatCustomization | null => ls(CUSTOM_KEY, null);
 export const saveCustomization = (c: CatCustomization) => ss(CUSTOM_KEY, c);
 
