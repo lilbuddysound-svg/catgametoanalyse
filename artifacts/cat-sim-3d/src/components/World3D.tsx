@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { Cat3D } from "./Cat3D";
 import { TileChunk } from "./TileChunk";
 import { CameraRig } from "./CameraRig";
-import { tileTypeFromCoords, TILE_SIZE, type TileEnvType } from "@/lib/rng";
+import { tileTypeFromCoords, TILE_SIZE, BIOME_ATMOSPHERE, type TileEnvType } from "@/lib/rng";
 import { loadTiles, saveTile, savePosition, loadPosition, type SavedTile } from "@/lib/storage";
 import { input } from "@/lib/input";
 
@@ -33,6 +33,7 @@ interface SceneProps {
   visitedTiles: Record<string, SavedTile>;
   currentTileX: number;
   currentTileZ: number;
+  currentTileType: TileEnvType;
   isTransformed: boolean;
   onFrame: () => void;
 }
@@ -42,7 +43,9 @@ function FrameTicker({ onFrame }: { onFrame: () => void }) {
   return null;
 }
 
-function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, isTransformed, onFrame }: SceneProps) {
+function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, currentTileType, isTransformed, onFrame }: SceneProps) {
+  const atmo = BIOME_ATMOSPHERE[currentTileType] ?? BIOME_ATMOSPHERE.PLAINS;
+
   const tiles: Array<{ tx: number; tz: number; isFog: boolean; type: TileEnvType | null }> = [];
   for (let dx = -RENDER_RADIUS; dx <= RENDER_RADIUS; dx++) {
     for (let dz = -RENDER_RADIUS; dz <= RENDER_RADIUS; dz++) {
@@ -56,10 +59,13 @@ function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, isTransformed
 
   return (
     <>
-      <ambientLight intensity={0.55} />
+      <color attach="background" args={[atmo.sky]} />
+      <fog attach="fog" args={[atmo.fogColor, atmo.fogNear, atmo.fogFar]} />
+      <ambientLight intensity={atmo.ambientIntensity} color={atmo.ambientColor} />
       <directionalLight
         position={[80, 120, 80]}
-        intensity={1.3}
+        intensity={atmo.sunIntensity}
+        color={atmo.sunColor}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -70,8 +76,7 @@ function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, isTransformed
         shadow-camera-top={200}
         shadow-camera-bottom={-200}
       />
-      <hemisphereLight groundColor="#553311" intensity={0.35} />
-      <fog attach="fog" args={["#1a1a2a", 150, 500]} />
+      <hemisphereLight groundColor={atmo.hemiGround} intensity={0.45} />
 
       <Physics gravity={[0, -30, 0]} timeStep="vary">
         <CuboidCollider args={[8000, 1, 8000]} position={[0, -5, 0]} />
@@ -99,6 +104,9 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile }:
   const [currentTile, setCurrentTile] = useState({ x: 0, z: 0 });
   const lastTileRef = useRef<string>("X");
   const saveTimerRef = useRef(0);
+
+  const currentTileType: TileEnvType =
+    (visitedTiles[`${currentTile.x}:${currentTile.z}`]?.type as TileEnvType) ?? "PLAINS";
 
   useEffect(() => {
     const saved = loadPosition();
@@ -155,11 +163,7 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile }:
   return (
     <Canvas
       shadows
-      onCreated={({ gl, scene }) => {
-        gl.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        scene.background = new THREE.Color("#1a1a2a");
-      }}
-      camera={{ fov: 65, near: 0.1, far: 600 }}
+      camera={{ fov: 65, near: 0.1, far: 900 }}
       style={{ position: "fixed", inset: 0 }}
     >
       <Scene
@@ -167,6 +171,7 @@ export function World3D({ isTransformed = false, onTileChange, getCurrentTile }:
         visitedTiles={visitedTiles}
         currentTileX={currentTile.x}
         currentTileZ={currentTile.z}
+        currentTileType={currentTileType}
         isTransformed={isTransformed}
         onFrame={handleFrame}
       />

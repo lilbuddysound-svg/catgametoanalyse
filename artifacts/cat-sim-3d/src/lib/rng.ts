@@ -52,26 +52,56 @@ export type TileEnvType =
   | "ICE_KINGDOM"
   | "JUNGLE_TEMPLE"
   | "CYBERPUNK_BLOCK"
-  | "MAZE"
   | "TOWERS";
 
 export const TILE_ENV_TYPES: Record<TileEnvType, { label: string; groundColor: string; fogColor: string }> = {
-  PLAINS:         { label: "Open Plains",        groundColor: "#7ec850", fogColor: "#a8d87c" },
-  FOREST:         { label: "Ancient Forest",      groundColor: "#2d5a27", fogColor: "#3a7a32" },
-  RUINS:          { label: "Forgotten Ruins",     groundColor: "#8b7355", fogColor: "#a08b6a" },
-  CASTLE:         { label: "Stone Castle",        groundColor: "#606060", fogColor: "#7a7a7a" },
-  PYRAMID:        { label: "Desert Pyramid",      groundColor: "#c8a84b", fogColor: "#dfc066" },
-  FACTORY:        { label: "Old Factory",         groundColor: "#555555", fogColor: "#6a6a6a" },
-  SPACE_STATION:  { label: "Alien Station",       groundColor: "#1a1a2e", fogColor: "#252540" },
-  DRAGON_LAIR:    { label: "Dragon Lair",         groundColor: "#3d1a1a", fogColor: "#5c2828" },
-  CHERRY_ORCHARD: { label: "Cherry Orchard",      groundColor: "#8fbc8f", fogColor: "#aad4aa" },
-  VIKING_VILLAGE: { label: "Viking Village",      groundColor: "#5c7a4a", fogColor: "#70944e" },
-  MUSHROOM_LAND:  { label: "Mushroom Kingdom",    groundColor: "#6b4e8a", fogColor: "#8660aa" },
-  MARKET_BAZAAR:  { label: "Ancient Bazaar",      groundColor: "#c4956a", fogColor: "#d8aa80" },
-  PALACE:         { label: "Grand Palace",        groundColor: "#d4af37", fogColor: "#e8c84e" },
-  ICE_KINGDOM:    { label: "Frozen Kingdom",      groundColor: "#a8d8ea", fogColor: "#c0e8f8" },
-  JUNGLE_TEMPLE:  { label: "Jungle Temple",       groundColor: "#2d6b2d", fogColor: "#3a8c3a" },
-  CYBERPUNK_BLOCK:{ label: "Cyberpunk Block",     groundColor: "#111122", fogColor: "#1a1a33" },
-  MAZE:           { label: "Mysterious Maze",     groundColor: "#6a5a48", fogColor: "#8a7860" },
-  TOWERS:         { label: "Tower Gauntlet",      groundColor: "#3a3a4a", fogColor: "#4a4a6a" },
+  PLAINS:          { label: "Open Plains",       groundColor: "#7ec850", fogColor: "#c8e8a0" },
+  FOREST:          { label: "Ancient Forest",     groundColor: "#152a10", fogColor: "#041004" },
+  RUINS:           { label: "Forgotten Ruins",    groundColor: "#8b7355", fogColor: "#4a3822" },
+  CASTLE:          { label: "Stone Castle",       groundColor: "#505060", fogColor: "#303840" },
+  PYRAMID:         { label: "Desert Empire",      groundColor: "#c8a84b", fogColor: "#e0c060" },
+  FACTORY:         { label: "Old Factory",        groundColor: "#404040", fogColor: "#2c2c28" },
+  SPACE_STATION:   { label: "Alien Moon",         groundColor: "#1a1a28", fogColor: "#000010" },
+  DRAGON_LAIR:     { label: "Dragon Lair",        groundColor: "#2a0808", fogColor: "#2a0800" },
+  CHERRY_ORCHARD:  { label: "Cherry Orchard",     groundColor: "#8fbc8f", fogColor: "#ffc0e0" },
+  VIKING_VILLAGE:  { label: "Viking Village",     groundColor: "#5c7a4a", fogColor: "#505862" },
+  MUSHROOM_LAND:   { label: "Mushroom Kingdom",   groundColor: "#2a1040", fogColor: "#100620" },
+  MARKET_BAZAAR:   { label: "Ancient Bazaar",     groundColor: "#c4956a", fogColor: "#d8a850" },
+  PALACE:          { label: "Grand Palace",       groundColor: "#d4af37", fogColor: "#5070b0" },
+  ICE_KINGDOM:     { label: "Frozen Kingdom",     groundColor: "#a8d8ea", fogColor: "#c0e0f8" },
+  JUNGLE_TEMPLE:   { label: "Jungle Temple",      groundColor: "#1a4a1a", fogColor: "#082008" },
+  CYBERPUNK_BLOCK: { label: "Cyberpunk City",     groundColor: "#090912", fogColor: "#080818" },
+  TOWERS:          { label: "Tower Gauntlet",     groundColor: "#3a3a4a", fogColor: "#252550" },
+};
+
+export interface AtmosphereSettings {
+  sky: string;
+  fogColor: string;
+  fogNear: number;
+  fogFar: number;
+  ambientColor: string;
+  ambientIntensity: number;
+  sunColor: string;
+  sunIntensity: number;
+  hemiGround: string;
+}
+
+export const BIOME_ATMOSPHERE: Record<TileEnvType, AtmosphereSettings> = {
+  PLAINS:          { sky: "#87ceeb", fogColor: "#c8e8a0", fogNear: 200, fogFar: 700, ambientColor: "#e8f8d0", ambientIntensity: 0.65, sunColor: "#ffffc0", sunIntensity: 1.5,  hemiGround: "#5a9a20" },
+  FOREST:          { sky: "#020c02", fogColor: "#041004", fogNear: 50,  fogFar: 200, ambientColor: "#183a18", ambientIntensity: 0.3,  sunColor: "#80ff80", sunIntensity: 0.5,  hemiGround: "#020802" },
+  RUINS:           { sky: "#2a1e12", fogColor: "#4a3822", fogNear: 100, fogFar: 380, ambientColor: "#c0a878", ambientIntensity: 0.45, sunColor: "#d0a060", sunIntensity: 1.1,  hemiGround: "#3a2810" },
+  CASTLE:          { sky: "#1a1e24", fogColor: "#303840", fogNear: 80,  fogFar: 320, ambientColor: "#8090a0", ambientIntensity: 0.4,  sunColor: "#c0c8d8", sunIntensity: 0.9,  hemiGround: "#202830" },
+  PYRAMID:         { sky: "#d4a840", fogColor: "#e8c860", fogNear: 200, fogFar: 700, ambientColor: "#ffd060", ambientIntensity: 0.8,  sunColor: "#ffffff", sunIntensity: 2.3,  hemiGround: "#c89020" },
+  FACTORY:         { sky: "#1a1a18", fogColor: "#2c2c28", fogNear: 60,  fogFar: 250, ambientColor: "#806040", ambientIntensity: 0.35, sunColor: "#ffaa40", sunIntensity: 0.7,  hemiGround: "#141410" },
+  SPACE_STATION:   { sky: "#000006", fogColor: "#000010", fogNear: 300, fogFar: 900, ambientColor: "#2040ff", ambientIntensity: 0.15, sunColor: "#ffffff", sunIntensity: 3.0,  hemiGround: "#000000" },
+  DRAGON_LAIR:     { sky: "#080000", fogColor: "#2a0800", fogNear: 40,  fogFar: 180, ambientColor: "#ff4400", ambientIntensity: 0.3,  sunColor: "#ff6600", sunIntensity: 0.6,  hemiGround: "#1a0000" },
+  CHERRY_ORCHARD:  { sky: "#ffd0e8", fogColor: "#ffb8d8", fogNear: 150, fogFar: 550, ambientColor: "#ffccdd", ambientIntensity: 0.7,  sunColor: "#ffffff", sunIntensity: 1.7,  hemiGround: "#e890b0" },
+  VIKING_VILLAGE:  { sky: "#485060", fogColor: "#505862", fogNear: 100, fogFar: 400, ambientColor: "#90a880", ambientIntensity: 0.5,  sunColor: "#d0c890", sunIntensity: 1.1,  hemiGround: "#304020" },
+  MUSHROOM_LAND:   { sky: "#040010", fogColor: "#100620", fogNear: 40,  fogFar: 180, ambientColor: "#6030c0", ambientIntensity: 0.35, sunColor: "#ff80ff", sunIntensity: 0.5,  hemiGround: "#080118" },
+  MARKET_BAZAAR:   { sky: "#c09040", fogColor: "#d8a850", fogNear: 120, fogFar: 480, ambientColor: "#ffd890", ambientIntensity: 0.65, sunColor: "#ffe060", sunIntensity: 1.8,  hemiGround: "#a07020" },
+  PALACE:          { sky: "#4060a0", fogColor: "#5070b8", fogNear: 150, fogFar: 600, ambientColor: "#e8d890", ambientIntensity: 0.7,  sunColor: "#ffffff", sunIntensity: 2.1,  hemiGround: "#806820" },
+  ICE_KINGDOM:     { sky: "#a0c8e8", fogColor: "#c0e0f8", fogNear: 130, fogFar: 550, ambientColor: "#b0e0ff", ambientIntensity: 0.9,  sunColor: "#ffffff", sunIntensity: 2.2,  hemiGround: "#80c0f0" },
+  JUNGLE_TEMPLE:   { sky: "#040e04", fogColor: "#082008", fogNear: 45,  fogFar: 190, ambientColor: "#20a820", ambientIntensity: 0.35, sunColor: "#80ff40", sunIntensity: 0.7,  hemiGround: "#041404" },
+  CYBERPUNK_BLOCK: { sky: "#010108", fogColor: "#080818", fogNear: 30,  fogFar: 180, ambientColor: "#1020c0", ambientIntensity: 0.25, sunColor: "#ff00aa", sunIntensity: 0.4,  hemiGround: "#010110" },
+  TOWERS:          { sky: "#1a1a2e", fogColor: "#252550", fogNear: 100, fogFar: 420, ambientColor: "#6040ff", ambientIntensity: 0.4,  sunColor: "#a080ff", sunIntensity: 1.0,  hemiGround: "#0a0820" },
 };
