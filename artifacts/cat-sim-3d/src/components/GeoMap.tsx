@@ -19,7 +19,11 @@ function loadOsmOrigin(): OsmOrigin | null {
   try {
     const raw = localStorage.getItem("catSim3d_osmOrigin");
     if (!raw) return null;
-    return JSON.parse(raw) as OsmOrigin;
+    const parsed = JSON.parse(raw) as { lat?: number; lon?: number; lng?: number };
+    const lat = parsed.lat;
+    const lon = parsed.lon ?? parsed.lng;   // backward compat: accept lng key
+    if (lat == null || lon == null) return null;
+    return { lat, lon };
   } catch { return null; }
 }
 
