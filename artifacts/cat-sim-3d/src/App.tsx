@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { World3D } from "@/components/World3D";
 import { HUD3D } from "@/components/HUD3D";
 import { MobileControls } from "@/components/MobileControls";
-import { Minimap3D } from "@/components/Minimap3D";
+import { GeoMap } from "@/components/GeoMap";
 import { loadCat, saveCat, clearAll, loadTiles, type SavedTile } from "@/lib/storage";
 import { tileTypeFromCoords, TILE_ENV_TYPES, type TileEnvType } from "@/lib/rng";
 
@@ -141,7 +141,7 @@ export default function App() {
       />
       <MobileControls />
       {showMap && (
-        <Minimap3D
+        <GeoMap
           visitedTiles={visitedSnapshot}
           currentTileX={currentTile.x}
           currentTileZ={currentTile.z}

@@ -3,6 +3,26 @@ import type { TileEnvType } from "./rng";
 const TILES_KEY = "catSim3d_tiles";
 const POS_KEY = "catSim3d_pos";
 const CAT_KEY = "catSim3d_cat";
+const GPS_KEY = "catSim3d_gps";
+
+export interface GpsOrigin {
+  lat: number;
+  lon: number;
+  label?: string;
+}
+
+export function loadGpsOrigin(): GpsOrigin | null {
+  try {
+    const raw = localStorage.getItem(GPS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveGpsOrigin(gps: GpsOrigin) {
+  localStorage.setItem(GPS_KEY, JSON.stringify(gps));
+}
 
 export interface SavedTile {
   type: TileEnvType;
@@ -65,4 +85,5 @@ export function clearAll() {
   localStorage.removeItem(TILES_KEY);
   localStorage.removeItem(POS_KEY);
   localStorage.removeItem(CAT_KEY);
+  localStorage.removeItem(GPS_KEY);
 }

@@ -19,7 +19,7 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
     return (
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
-          <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
+          <boxGeometry args={[TILE_SIZE + 4, 0.6, TILE_SIZE + 4]} />
           <meshStandardMaterial color="#000000" roughness={1} />
         </mesh>
       </RigidBody>
@@ -30,7 +30,7 @@ export function TileChunk({ tileX, tileZ, type, isFog }: Props) {
     <group>
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
-          <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
+          <boxGeometry args={[TILE_SIZE + 4, 0.6, TILE_SIZE + 4]} />
           <meshStandardMaterial color={groundColor} roughness={0.9} />
         </mesh>
       </RigidBody>

@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Physics } from "@react-three/rapier";
+import { Physics, CuboidCollider } from "@react-three/rapier";
 import * as THREE from "three";
 import { Cat3D } from "./Cat3D";
 import { TileChunk } from "./TileChunk";
@@ -74,6 +74,7 @@ function Scene({ catRef, visitedTiles, currentTileX, currentTileZ, isTransformed
       <fog attach="fog" args={["#1a1a2a", 150, 500]} />
 
       <Physics gravity={[0, -30, 0]} timeStep="vary">
+        <CuboidCollider args={[8000, 1, 8000]} position={[0, -5, 0]} />
         {tiles.map(({ tx, tz, isFog, type }) => (
           <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} />
         ))}

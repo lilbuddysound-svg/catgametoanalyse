@@ -12,10 +12,8 @@ interface Props {
 
 function HomeArrow({ tileX, tileZ }: { tileX: number; tileZ: number }) {
   const isHome = tileX === 0 && tileZ === 0;
-  const dx = -tileX;
-  const dz = -tileZ;
-  const angleDeg = (Math.atan2(dx, dz) * 180) / Math.PI;
-  const dist = Math.round(Math.sqrt(dx * dx + dz * dz));
+  const angleDeg = (Math.atan2(-tileX, tileZ) * 180) / Math.PI;
+  const dist = Math.round(Math.sqrt(tileX * tileX + tileZ * tileZ));
 
   return (
     <div style={{
