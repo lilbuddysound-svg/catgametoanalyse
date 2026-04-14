@@ -1,7 +1,8 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { TILE_ENV_TYPES, getTileVariant, type TileEnvType } from "@/lib/rng";
 import type { Currency, GearSet, CatClass } from "@/lib/storage";
 import { LEVEL_THRESHOLDS } from "@/lib/levels";
+import { cooldownState } from "@/lib/cooldownState";
 export { LEVEL_THRESHOLDS, getLevel } from "@/lib/levels";
 
 function timeIcon(hour: number): string {
@@ -109,6 +110,35 @@ function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
 
 const MAP_LABELS: Record<number, string> = { 0: "🗺 Map", 1: "🗺 Mini", 2: "🗺 Off" };
 
+function cooldownArcPath(progress: number): string {
+  if (progress <= 0) return "";
+  if (progress >= 0.9999) return "M 0 0 L 0 -27 A 27 27 0 1 1 -0.001 -27 Z";
+  const angle = progress * 2 * Math.PI;
+  const x = Math.sin(angle) * 27;
+  const y = -Math.cos(angle) * 27;
+  const largeArc = progress > 0.5 ? 1 : 0;
+  return `M 0 0 L 0 -27 A 27 27 0 ${largeArc} 1 ${x.toFixed(3)} ${y.toFixed(3)} Z`;
+}
+
+function useAbilityCooldown() {
+  const [cooldownProg, setCooldownProg] = useState(0);
+  const [chargeProg, setChargeProg] = useState(0);
+  useEffect(() => {
+    let raf: number;
+    const tick = () => {
+      const now = Date.now();
+      const remaining = cooldownState.endMs - now;
+      setCooldownProg(remaining > 0 ? remaining / cooldownState.duration : 0);
+      const chargeElapsed = cooldownState.chargeStartMs > 0 ? now - cooldownState.chargeStartMs : 0;
+      setChargeProg(cooldownState.chargeStartMs > 0 ? Math.min(chargeElapsed / cooldownState.chargeDuration, 1) : 0);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return { cooldownProg, chargeProg };
+}
+
 export function HUD3D({
   catName, tileX, tileZ, currentType, tilesVisited, level, dayTime,
   currency = { feathers: 0, goldfish: 0, cotton: 0 },
@@ -127,6 +157,7 @@ export function HUD3D({
   const wIcon    = weatherIcon(weather);
 
   const cls = CLASS_INFO[catClass] ?? CLASS_INFO.predator;
+  const { cooldownProg, chargeProg } = useAbilityCooldown();
 
   const attackIcon: Record<string, string> = {
     paw: "🐾", fire: "🔥", water: "💧", earth: "🪨", wind: "💨", heal: "💚",
@@ -199,23 +230,49 @@ export function HUD3D({
         H Hiss · E {cls.attackLabel} · M Map · Q Bag
       </div>
 
-      {/* Class action button — placed above mobile controls (jump=90, attack=192) */}
-      <button
-        onPointerDown={(e) => { e.stopPropagation(); onAttack(); }}
-        style={{
-          position: "fixed", bottom: 192, right: 108,
-          width: 62, height: 62, borderRadius: "50%",
-          background: `radial-gradient(circle at 40% 35%, ${cls.color}dd, ${cls.color}88)`,
-          border: "2.5px solid rgba(255,255,255,0.35)",
-          color: "#fff", fontSize: 24, cursor: "pointer",
-          pointerEvents: "auto", zIndex: 25,
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1,
-          boxShadow: `0 4px 18px rgba(0,0,0,0.55), 0 0 10px ${cls.color}55`,
-          fontFamily: "'Nunito',sans-serif",
-        }}>
-        {cls.attackIcon}
-        <span style={{ fontSize: 9, opacity: 0.85, letterSpacing: 0.3, lineHeight: 1 }}>E</span>
-      </button>
+      {/* Class action button with cooldown overlay */}
+      <div style={{ position: "fixed", bottom: 192, right: 108, pointerEvents: "auto", zIndex: 25 }}>
+        {/* Charge bar for Alchemist (appears below button during wind-up) */}
+        {chargeProg > 0 && (
+          <div style={{
+            position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)",
+            width: 58, height: 5, background: "rgba(0,0,0,0.55)", borderRadius: 3, overflow: "hidden",
+          }}>
+            <div style={{
+              height: "100%", width: `${chargeProg * 100}%`,
+              background: "linear-gradient(90deg, #ffaa00, #ff4400)",
+              borderRadius: 3, transition: "width 0.05s linear",
+              boxShadow: "0 0 6px #ff660099",
+            }} />
+          </div>
+        )}
+        <button
+          onPointerDown={(e) => { e.stopPropagation(); onAttack(); }}
+          style={{
+            position: "relative", width: 62, height: 62, borderRadius: "50%",
+            background: `radial-gradient(circle at 40% 35%, ${cls.color}dd, ${cls.color}88)`,
+            border: cooldownProg > 0 ? "2.5px solid rgba(255,255,255,0.18)" : "2.5px solid rgba(255,255,255,0.35)",
+            color: "#fff", fontSize: 24, cursor: "pointer",
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1,
+            boxShadow: cooldownProg > 0
+              ? `0 2px 10px rgba(0,0,0,0.55)`
+              : `0 4px 18px rgba(0,0,0,0.55), 0 0 10px ${cls.color}55`,
+            fontFamily: "'Nunito',sans-serif",
+            opacity: cooldownProg > 0 ? 0.7 : 1,
+            transition: "opacity 0.15s, box-shadow 0.15s",
+          }}>
+          {cls.attackIcon}
+          <span style={{ fontSize: 9, opacity: 0.85, letterSpacing: 0.3, lineHeight: 1 }}>E</span>
+          {/* Cooldown sweep overlay */}
+          {cooldownProg > 0 && (
+            <svg
+              viewBox="-31 -31 62 62"
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", borderRadius: "50%", overflow: "hidden" }}>
+              <path d={cooldownArcPath(cooldownProg)} fill="rgba(0,0,0,0.55)" />
+            </svg>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,12 +1,13 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { RigidBody, CapsuleCollider } from "@react-three/rapier";
+import { RigidBody, CapsuleCollider, useRapier } from "@react-three/rapier";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { input } from "@/lib/input";
 import type { GearSet, CatClass } from "@/lib/storage";
 import { sounds } from "@/lib/sounds";
 import { pawState } from "@/lib/pawState";
+import { cooldownState } from "@/lib/cooldownState";
 
 const CAT_SPEED       = 14;
 const CAT_RUN_SPEED   = 28;
@@ -78,6 +79,14 @@ export function Cat3D({
   const stealthOpacity = useRef(1);      // predator: current opacity
   const stealthTarget  = useRef(1);      // predator: target opacity
 
+  // Cooldown & alchemist charge
+  const attackCooldownMs  = useRef(0);   // ms remaining on ability cooldown
+  const alchemistCharging = useRef(false);
+  const alchemistChargeMs = useRef(0);   // ms elapsed in charge wind-up
+
+  // Rapier for ground raycast
+  const { rapier, world } = useRapier();
+
   const legFLRef   = useRef<THREE.Mesh>(null);
   const legFRRef   = useRef<THREE.Mesh>(null);
   const legBLRef   = useRef<THREE.Mesh>(null);
@@ -147,7 +156,15 @@ export function Cat3D({
 
       const vel = rb.linvel();
       jumpCooldown.current = Math.max(0, jumpCooldown.current - delta);
-      const isGrounded = vel.y >= -1.5 && vel.y <= 2.5 && jumpCooldown.current <= 0;
+
+      // Downward raycast for reliable ground detection (avoids velocity false-positives)
+      const capsuleBottom = (0.45 + 0.55) * scale;  // halfHeight + radius
+      const ray = new rapier.Ray(
+        { x: pos.x, y: pos.y, z: pos.z },
+        { x: 0, y: -1, z: 0 }
+      );
+      const hit = world.castRay(ray, capsuleBottom + 0.18, false);
+      const isGrounded = hit !== null && jumpCooldown.current <= 0;
 
       let vx = 0, vz = 0;
       if (input.forward)  { vx = Math.sin(rotation.current) * speed; vz = Math.cos(rotation.current) * speed; }
@@ -288,14 +305,53 @@ export function Cat3D({
     }
     if (hissTime.current > 0) hissTime.current -= delta;
 
-    if (input.attack && !input.attackConsumed && attackTime.current <= 0 && catClass !== "pharacat") {
-      attackTime.current = ATTACK_DURATION;
-      input.attack = false;       // consumed — clear so button press doesn't re-fire
-      input.attackConsumed = true;
-      sounds.attack();
-      if (attackType !== "paw" && onAttackFired && catRef.current) {
-        const fwd = new THREE.Vector3(Math.sin(rotation.current), 0, Math.cos(rotation.current));
-        onAttackFired({ type: attackType, position: catRef.current.position.clone().add(new THREE.Vector3(0, 1.5, 0)), direction: fwd });
+    // Tick cooldown timer
+    attackCooldownMs.current = Math.max(0, attackCooldownMs.current - delta * 1000);
+    const onCooldown = attackCooldownMs.current > 0;
+
+    const COOLDOWN_MS = catClass === "alchemist" ? 2000 : catClass === "pharacat" ? 5000 : 600;
+
+    if (catClass === "alchemist") {
+      if (input.attack && !input.attackConsumed && !onCooldown && !alchemistCharging.current) {
+        alchemistCharging.current = true;
+        alchemistChargeMs.current = 0;
+        cooldownState.chargeStartMs = Date.now();
+        input.attack = false;
+        input.attackConsumed = true;
+      }
+      if (alchemistCharging.current) {
+        alchemistChargeMs.current += delta * 1000;
+        if (alchemistChargeMs.current >= 600) {
+          alchemistCharging.current = false;
+          cooldownState.chargeStartMs = 0;
+          attackTime.current = ATTACK_DURATION;
+          sounds.attack();
+          if (onAttackFired && catRef.current) {
+            const fwd = new THREE.Vector3(Math.sin(rotation.current), 0, Math.cos(rotation.current));
+            onAttackFired({ type: attackType, position: catRef.current.position.clone().add(new THREE.Vector3(0, 1.5, 0)), direction: fwd });
+          }
+          attackCooldownMs.current = COOLDOWN_MS;
+          cooldownState.endMs = Date.now() + COOLDOWN_MS;
+          cooldownState.duration = COOLDOWN_MS;
+        }
+      }
+    } else if (catClass === "pharacat") {
+      if (input.attack && !input.attackConsumed && !onCooldown) {
+        input.attack = false;
+        input.attackConsumed = true;
+        attackCooldownMs.current = COOLDOWN_MS;
+        cooldownState.endMs = Date.now() + COOLDOWN_MS;
+        cooldownState.duration = COOLDOWN_MS;
+      }
+    } else {
+      if (input.attack && !input.attackConsumed && attackTime.current <= 0 && !onCooldown) {
+        attackTime.current = ATTACK_DURATION;
+        input.attack = false;
+        input.attackConsumed = true;
+        sounds.attack();
+        attackCooldownMs.current = COOLDOWN_MS;
+        cooldownState.endMs = Date.now() + COOLDOWN_MS;
+        cooldownState.duration = COOLDOWN_MS;
       }
     }
     if (attackTime.current > 0) attackTime.current -= delta;
