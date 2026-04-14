@@ -290,7 +290,20 @@ function CatHouse() {
   );
 }
 
-// --- Magic projectile renderer (5 pre-allocated meshes) ---
+// --- Magic projectile renderer with sparkle trail ---
+// Uses 5 pre-allocated sphere meshes + 1 InstancedMesh for sparkles + 5 PointLights
+// Everything is pre-allocated — zero GC per frame.
+const SPARK_COUNT = 32;   // total spark instances across all active projectiles
+const _spmat     = new THREE.Matrix4();
+const _sppos     = new THREE.Vector3();
+const _spscale   = new THREE.Vector3();
+const _spquat    = new THREE.Quaternion();
+const _spcol     = new THREE.Color();          // reused every frame — no GC
+const _spHide    = new THREE.Vector3(0, -9999, 0);
+const _spTiny    = new THREE.Vector3(0.001, 0.001, 0.001);
+
+interface SparkData { x: number; y: number; z: number; life: number; maxLife: number; vx: number; vy: number; vz: number; type: string }
+
 function ProjectilesLayer({ projRef }: { projRef: React.MutableRefObject<ProjectileData[]> }) {
   const r0 = useRef<THREE.Mesh>(null!);
   const r1 = useRef<THREE.Mesh>(null!);
@@ -298,36 +311,150 @@ function ProjectilesLayer({ projRef }: { projRef: React.MutableRefObject<Project
   const r3 = useRef<THREE.Mesh>(null!);
   const r4 = useRef<THREE.Mesh>(null!);
 
+  // Point lights — one per projectile slot (follow the fireball)
+  const l0 = useRef<THREE.PointLight>(null!);
+  const l1 = useRef<THREE.PointLight>(null!);
+  const l2 = useRef<THREE.PointLight>(null!);
+  const l3 = useRef<THREE.PointLight>(null!);
+  const l4 = useRef<THREE.PointLight>(null!);
+
+  // Sparkle instanced mesh
+  const sparkMesh = useRef<THREE.InstancedMesh>(null!);
+
+  // Spark state pool — ring buffer
+  const sparks    = useRef<SparkData[]>(
+    Array.from({ length: SPARK_COUNT }, () => ({ x: 0, y: 0, z: 0, life: 0, maxLife: 0.3, vx: 0, vy: 0, vz: 0, type: "fire" }))
+  );
+  const sparkHead = useRef(0);
+  const spawnTimer = useRef(0);
+
   useFrame((_, delta) => {
-    const refs = [r0, r1, r2, r3, r4];
+    const refs   = [r0, r1, r2, r3, r4];
+    const lights = [l0, l1, l2, l3, l4];
     const alive: ProjectileData[] = [];
+
     for (const p of projRef.current) { p.life -= delta; if (p.life > 0) alive.push(p); }
     projRef.current = alive;
 
+    // Spawn new sparks at the position of each active projectile
+    spawnTimer.current += delta;
+    if (spawnTimer.current >= 0.03) {   // emit every 30ms
+      spawnTimer.current = 0;
+      for (let i = 0; i < alive.length; i++) {
+        const p  = alive[i];
+        const sp = sparks.current[sparkHead.current % SPARK_COUNT];
+        const speed = 1.8 + Math.random() * 2.5;
+        const ang   = Math.random() * Math.PI * 2;
+        const up    = (Math.random() - 0.3) * 2;
+        sp.x = p.x; sp.y = p.y; sp.z = p.z;
+        sp.vx = Math.cos(ang) * speed; sp.vy = up * speed; sp.vz = Math.sin(ang) * speed;
+        sp.maxLife = 0.18 + Math.random() * 0.2;
+        sp.life    = sp.maxLife;
+        sp.type    = p.type;
+        sparkHead.current++;
+      }
+    }
+
+    // Advance spark positions
+    for (const sp of sparks.current) {
+      if (sp.life <= 0) continue;
+      sp.life -= delta;
+      sp.x += sp.vx * delta;
+      sp.y += sp.vy * delta;
+      sp.z += sp.vz * delta;
+      sp.vy -= 4 * delta;  // gravity drag
+    }
+
+    // Update instanced mesh matrices
+    const im = sparkMesh.current;
+    if (im) {
+      let idx = 0;
+      for (const sp of sparks.current) {
+        if (idx >= SPARK_COUNT) break;
+        const frac = Math.max(0, sp.life / sp.maxLife);
+        if (sp.life > 0 && frac > 0) {
+          const s = 0.09 + frac * 0.13;
+          _sppos.set(sp.x, sp.y, sp.z);
+          _spscale.set(s, s, s);
+          _spmat.compose(_sppos, _spquat, _spscale);
+          im.setMatrixAt(idx, _spmat);
+          // Color: fire = hot orange→yellow fade; others get a tint
+          if (sp.type === "fire") {
+            _spcol.setHSL(0.08 + frac * 0.06, 1, 0.55 + frac * 0.3);
+          } else {
+            _spcol.setStyle(PROJ_COLORS[sp.type] ?? "#ffffff");
+          }
+          im.setColorAt(idx, _spcol);
+        } else {
+          _spmat.compose(_spHide, _spquat, _spTiny);
+          im.setMatrixAt(idx, _spmat);
+        }
+        idx++;
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    }
+
+    // Main projectile balls + lights
     refs.forEach((ref, i) => {
-      const mesh = ref.current; if (!mesh) return;
-      if (i >= alive.length) { mesh.visible = false; return; }
+      const mesh  = ref.current; if (!mesh) return;
+      const light = lights[i].current;
+      if (i >= alive.length) {
+        mesh.visible = false;
+        if (light) light.intensity = 0;
+        return;
+      }
       const p = alive[i];
       p.x += p.dx * 32 * delta;
       p.y += p.dy * 32 * delta;
       p.z += p.dz * 32 * delta;
       mesh.position.set(p.x, p.y, p.z);
+      mesh.rotation.y += delta * 4;
       mesh.visible = true;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.color.setStyle(PROJ_COLORS[p.type] ?? "#ffffff");
       mat.emissive.setStyle(PROJ_EMISSIVE[p.type] ?? "#888888");
-      mesh.scale.setScalar(1 + Math.sin(p.life * 8) * 0.08);
+      // Pulsing scale — faster wobble for drama
+      mesh.scale.setScalar(1 + Math.sin(p.life * 18) * 0.14);
+
+      // Point light follows the ball — glow illuminates nearby terrain
+      if (light) {
+        light.position.set(p.x, p.y, p.z);
+        light.color.setStyle(PROJ_EMISSIVE[p.type] ?? "#ff5500");
+        light.intensity = 3.5 + Math.sin(p.life * 22) * 1.2;
+      }
     });
   });
 
   return (
     <>
+      {/* Main fireball spheres */}
       {([r0, r1, r2, r3, r4] as const).map((ref, i) => (
         <mesh key={i} ref={ref} visible={false} castShadow>
-          <sphereGeometry args={[0.38, 9, 7]} />
-          <meshStandardMaterial emissiveIntensity={0.9} transparent opacity={0.9} roughness={0.08} metalness={0.2} />
+          <sphereGeometry args={[0.42, 10, 8]} />
+          <meshStandardMaterial emissiveIntensity={1.8} transparent opacity={0.95} roughness={0.05} metalness={0.1} />
         </mesh>
       ))}
+
+      {/* Per-projectile point lights (no shadows — cheap) */}
+      <pointLight ref={l0} intensity={0} distance={14} decay={2} castShadow={false} />
+      <pointLight ref={l1} intensity={0} distance={14} decay={2} castShadow={false} />
+      <pointLight ref={l2} intensity={0} distance={14} decay={2} castShadow={false} />
+      <pointLight ref={l3} intensity={0} distance={14} decay={2} castShadow={false} />
+      <pointLight ref={l4} intensity={0} distance={14} decay={2} castShadow={false} />
+
+      {/* Sparkle trail — single instanced draw call for all sparks */}
+      <instancedMesh ref={sparkMesh} args={[undefined, undefined, SPARK_COUNT]} castShadow={false}>
+        <octahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial
+          emissive="#ff8800"
+          emissiveIntensity={2.2}
+          transparent
+          opacity={0.88}
+          roughness={0.1}
+          toneMapped={false}
+        />
+      </instancedMesh>
     </>
   );
 }
