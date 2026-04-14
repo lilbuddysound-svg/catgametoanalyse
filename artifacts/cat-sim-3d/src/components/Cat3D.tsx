@@ -4,7 +4,7 @@ import { RigidBody, CapsuleCollider } from "@react-three/rapier";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { input } from "@/lib/input";
-import type { GearSet } from "@/lib/storage";
+import type { GearSet, CatClass } from "@/lib/storage";
 import { sounds } from "@/lib/sounds";
 import { pawState } from "@/lib/pawState";
 
@@ -35,13 +35,15 @@ interface Props {
   equipped?: GearSet;
   isInWater?: boolean;
   level?: number;
+  catClass?: CatClass;
   onAttackFired?: (ev: AttackEvent) => void;
   onPawsChange?: (active: boolean, escapeCount: number) => void;
 }
 
 export function Cat3D({
   catRef, isTransformed, furColor = "#d4956e", attackType = "paw",
-  equipped, isInWater = false, level = 1, onAttackFired, onPawsChange,
+  equipped, isInWater = false, level = 1, catClass = "predator",
+  onAttackFired, onPawsChange,
 }: Props) {
   const rbRef         = useRef<RapierRigidBody>(null!);
   const rotation      = useRef(0);
@@ -65,6 +67,11 @@ export function Cat3D({
   const jumpHeldTime  = useRef(0);
   const pawGrabbing   = useRef(false);
   const pawEscCount   = useRef(0);
+
+  // Class-specific
+  const stealthTime    = useRef(0);      // predator: seconds crouching
+  const stealthOpacity = useRef(1);      // predator: current opacity
+  const stealthTarget  = useRef(1);      // predator: target opacity
 
   const legFLRef   = useRef<THREE.Mesh>(null);
   const legFRRef   = useRef<THREE.Mesh>(null);
@@ -128,7 +135,8 @@ export function Cat3D({
 
     } else {
       // ---- LAND MOVEMENT ----
-      let speed = isSneaking ? CAT_SNEAK_SPEED : input.run ? CAT_RUN_SPEED : CAT_SPEED;
+      const classMult = catClass === "pharacat" ? 1.25 : catClass === "alchemist" ? 0.82 : 1.0;
+      let speed = (isSneaking ? CAT_SNEAK_SPEED : input.run ? CAT_RUN_SPEED : CAT_SPEED) * classMult;
       if (isHissing) speed *= 0.4;
 
       const vel = rb.linvel();
@@ -186,6 +194,29 @@ export function Cat3D({
         rb.setLinvel({ x: vx, y: vel.y, z: vz }, true);
       }
 
+      // Predator stealth — crouch 3s → fade to 10% opacity
+      if (catClass === "predator") {
+        if (isSneaking) { stealthTime.current += delta; } else { stealthTime.current = Math.max(0, stealthTime.current - delta * 1.5); }
+        stealthTarget.current = stealthTime.current >= 3 ? 0.1 : 1.0;
+        if (Math.abs(stealthOpacity.current - stealthTarget.current) > 0.01) {
+          stealthOpacity.current = THREE.MathUtils.lerp(stealthOpacity.current, stealthTarget.current, 0.055);
+          catRef.current?.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const mat = obj.material as THREE.MeshStandardMaterial;
+              mat.transparent = true;
+              mat.opacity = stealthOpacity.current;
+            }
+          });
+        }
+      }
+
+      // Pharacat auto-jump on damage signal
+      if (catClass === "pharacat" && input.autoJump && isGrounded) {
+        rb.setLinvel({ x: vx, y: JUMP_FORCE * 1.1, z: vz }, true);
+        jumpCooldown.current = 0.4;
+        input.autoJump = false;
+      }
+
       // Footstep sound
       if (isGrounded && isMoving) {
         stepTimer.current -= delta;
@@ -210,7 +241,7 @@ export function Cat3D({
     }
     if (hissTime.current > 0) hissTime.current -= delta;
 
-    if (input.attack && !input.attackConsumed && attackTime.current <= 0) {
+    if (input.attack && !input.attackConsumed && attackTime.current <= 0 && catClass !== "pharacat") {
       attackTime.current = ATTACK_DURATION;
       input.attackConsumed = true;
       sounds.attack();

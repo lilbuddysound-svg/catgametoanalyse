@@ -1,5 +1,6 @@
+import type { CSSProperties } from "react";
 import { TILE_ENV_TYPES, getTileVariant, type TileEnvType } from "@/lib/rng";
-import type { Currency, GearSet } from "@/lib/storage";
+import type { Currency, GearSet, CatClass } from "@/lib/storage";
 import { LEVEL_THRESHOLDS } from "@/lib/levels";
 export { LEVEL_THRESHOLDS, getLevel } from "@/lib/levels";
 
@@ -19,23 +20,31 @@ function weatherIcon(w: string): string {
   return m[w] ?? "";
 }
 
+const CLASS_INFO: Record<CatClass, { icon: string; label: string; color: string; attackIcon: string; attackLabel: string }> = {
+  predator: { icon: "🐾", label: "Predator",  color: "#7a1a1a", attackIcon: "🐾", attackLabel: "Paw Strike" },
+  alchemist:{ icon: "🔥", label: "Alchemist", color: "#1a3a7a", attackIcon: "🔥", attackLabel: "Fireball"   },
+  pharacat: { icon: "💚", label: "Phara-cat", color: "#1a5a2a", attackIcon: "💚", attackLabel: "Heal"       },
+};
+
 interface Props {
   catName: string; tileX: number; tileZ: number;
   currentType: TileEnvType | null; tilesVisited: number;
   level: number; dayTime: number;
   currency: Currency; gear: GearSet;
-  attackType: string;
+  attackType: string; catClass: CatClass;
+  hp: number; maxHp: number;
   mapMode: 0 | 1 | 2;
   onCycleMap: () => void;
   onNewGame: () => void;
   onOpenShop: () => void;
   onOpenInventory: () => void;
+  onAttack: () => void;
   canShop: boolean; isInWater: boolean;
 }
 
 function HomeArrow({ tileX, tileZ }: { tileX: number; tileZ: number }) {
   const isHome = tileX === 0 && tileZ === 0;
-  const ang = (Math.atan2(-tileX, tileZ) * 180) / Math.PI;
+  const ang  = (Math.atan2(-tileX, tileZ) * 180) / Math.PI;
   const dist = Math.round(Math.sqrt(tileX * tileX + tileZ * tileZ));
   return (
     <div style={{ background: "rgba(0,0,0,0.65)", borderRadius: 14, padding: "8px 12px", backdropFilter: "blur(6px)", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, minWidth: 56 }}>
@@ -75,15 +84,39 @@ function LevelBar({ level, tilesVisited }: { level: number; tilesVisited: number
   );
 }
 
+function HpBar({ hp, maxHp }: { hp: number; maxHp: number }) {
+  const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+  const color = pct > 55 ? "#22c55e" : pct > 28 ? "#eab308" : "#ef4444";
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: "#d1fae5", fontFamily: "'Nunito',sans-serif" }}>❤ HP</span>
+        <span style={{ fontSize: 10, color: "rgba(255,255,255,0.6)", fontFamily: "'Nunito',sans-serif" }}>{hp}/{maxHp}</span>
+      </div>
+      <div style={{ height: 8, background: "rgba(0,0,0,0.4)", borderRadius: 6, overflow: "hidden", border: "1px solid rgba(255,255,255,0.08)" }}>
+        <div style={{
+          height: "100%",
+          width: `${pct}%`,
+          background: `linear-gradient(90deg, ${color}, ${color}bb)`,
+          borderRadius: 6,
+          transition: "width 0.4s ease, background 0.6s ease",
+          boxShadow: `0 0 6px ${color}88`,
+        }} />
+      </div>
+    </div>
+  );
+}
+
 const MAP_LABELS: Record<number, string> = { 0: "🗺 Map", 1: "🗺 Mini", 2: "🗺 Off" };
 
 export function HUD3D({
   catName, tileX, tileZ, currentType, tilesVisited, level, dayTime,
   currency = { feathers: 0, goldfish: 0, cotton: 0 },
   gear = { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false },
-  attackType = "paw",
+  attackType = "paw", catClass = "predator",
+  hp = 100, maxHp = 100,
   mapMode = 0, onCycleMap, onNewGame, onOpenShop, onOpenInventory,
-  canShop = false, isInWater = false,
+  canShop = false, isInWater = false, onAttack,
 }: Props) {
   const envInfo  = currentType ? TILE_ENV_TYPES[currentType] : null;
   const label    = envInfo?.label ?? "Unknown";
@@ -93,18 +126,28 @@ export function HUD3D({
   const gravLabel = gravMult < 0.5 ? "🪶 Low-G" : gravMult > 1.4 ? "⬇️ Heavy-G" : null;
   const wIcon    = weatherIcon(weather);
 
+  const cls = CLASS_INFO[catClass] ?? CLASS_INFO.predator;
+
   const attackIcon: Record<string, string> = {
-    paw: "🐾", fire: "🔥", water: "💧", earth: "🪨", wind: "💨",
+    paw: "🐾", fire: "🔥", water: "💧", earth: "🪨", wind: "💨", heal: "💚",
   };
   const aIcon = attackIcon[attackType] ?? "🐾";
+  void aIcon; void gear;
 
   return (
     <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 10, pointerEvents: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px", alignItems: "flex-start" }}>
         {/* Left panel */}
-        <div style={{ background: "rgba(0,0,0,0.65)", borderRadius: 16, padding: "10px 16px", color: "#fff", fontFamily: "'Nunito',sans-serif", backdropFilter: "blur(6px)", minWidth: 190 }}>
-          <div style={{ fontWeight: 700, fontSize: 17, marginBottom: 4 }}>🐱 {catName}</div>
-          <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 2 }}>📍 Tile ({tileX}, {tileZ})</div>
+        <div style={{ background: "rgba(0,0,0,0.65)", borderRadius: 16, padding: "10px 16px", color: "#fff", fontFamily: "'Nunito',sans-serif", backdropFilter: "blur(6px)", minWidth: 200 }}>
+          {/* Cat name + class badge */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+            <span style={{ fontWeight: 700, fontSize: 17 }}>🐱 {catName}</span>
+            <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 20, background: cls.color + "cc", border: `1px solid ${cls.color}`, letterSpacing: 0.5 }}>
+              {cls.icon} {cls.label}
+            </span>
+          </div>
+          <HpBar hp={hp} maxHp={maxHp} />
+          <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6, marginBottom: 2 }}>📍 Tile ({tileX}, {tileZ})</div>
           {currentType && (
             <div style={{ fontSize: 12, marginTop: 5, padding: "3px 10px", borderRadius: 20, background: (envInfo?.groundColor ?? "#555") + "55", border: `1px solid ${envInfo?.groundColor ?? "#555"}88`, display: "inline-block" }}>
               ✨ {label}
@@ -141,24 +184,42 @@ export function HUD3D({
         <span style={{ fontSize: 14, fontWeight: 700 }}>🪶 {currency.feathers}</span>
         <span style={{ fontSize: 14, fontWeight: 700 }}>🐟 {currency.goldfish}</span>
         <span style={{ fontSize: 14, fontWeight: 700 }}>🧶 {currency.cotton}</span>
-        <span style={{ fontSize: 11, opacity: 0.55, marginLeft: 8 }}>{aIcon} {attackType}</span>
+        <span style={{ fontSize: 11, opacity: 0.55, marginLeft: 8 }}>{cls.icon} {cls.label}</span>
       </div>
 
       {/* Controls hint */}
       <div style={{
-        position: "fixed", bottom: 55, right: 12,
-        background: "rgba(0,0,0,0.6)", borderRadius: 10, padding: "6px 10px",
-        color: "rgba(255,255,255,0.7)", fontSize: 11, fontFamily: "'Nunito',sans-serif",
+        position: "fixed", bottom: 55, right: 16,
+        background: "rgba(0,0,0,0.55)", borderRadius: 10, padding: "5px 9px",
+        color: "rgba(255,255,255,0.6)", fontSize: 10, fontFamily: "'Nunito',sans-serif",
         lineHeight: 1.6, backdropFilter: "blur(4px)", pointerEvents: "none",
       }}>
         W/↑ Fwd · S/↓ Rev · A/← · D/→<br />
         SPACE Jump · SHIFT Run · CTRL Sneak<br />
-        H Hiss · E Attack · B Shop · M Map · Q Bag
+        H Hiss · E {cls.attackLabel} · M Map · Q Bag
       </div>
+
+      {/* Class action button */}
+      <button
+        onPointerDown={onAttack}
+        style={{
+          position: "fixed", bottom: 110, right: 20,
+          width: 68, height: 68, borderRadius: "50%",
+          background: `radial-gradient(circle at 40% 35%, ${cls.color}dd, ${cls.color}88)`,
+          border: "2.5px solid rgba(255,255,255,0.35)",
+          color: "#fff", fontSize: 26, cursor: "pointer",
+          pointerEvents: "auto", zIndex: 15,
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1,
+          boxShadow: `0 4px 18px rgba(0,0,0,0.55), 0 0 10px ${cls.color}55`,
+          fontFamily: "'Nunito',sans-serif",
+        }}>
+        {cls.attackIcon}
+        <span style={{ fontSize: 9, opacity: 0.85, letterSpacing: 0.3, lineHeight: 1 }}>E</span>
+      </button>
     </div>
   );
 }
 
-function btnStyle(bg: string): React.CSSProperties {
+function btnStyle(bg: string): CSSProperties {
   return { background: bg, border: "none", borderRadius: 12, padding: "8px 14px", color: "#fff", fontSize: 13, cursor: "pointer", fontFamily: "'Nunito',sans-serif", backdropFilter: "blur(4px)" };
 }

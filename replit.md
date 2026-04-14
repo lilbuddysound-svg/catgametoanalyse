@@ -48,6 +48,36 @@ Cat Simulator is a web-based geolocated cat exploration RPG built as a pnpm mono
 - Kitty house spawns at session start position
 - Cat care: must return home before closing app
 
+## Cat Simulator 3D (artifacts/cat-sim-3d)
+
+A separate 3D WebGL cat simulator built with React Three Fiber + Rapier physics.
+
+### Class System
+- **Predator**: Paw melee attack, damage resistant, crouch 3s → 90% transparent (stealth via Three.js material traverse)
+- **Alchemist**: Fireball range = TILE_SIZE/4 ≈ 37.5m (life 1.18s at 32u/s), 82% move speed
+- **Phara-cat**: 125% move speed, no attack, E heals +18 HP, auto-jumps on damage, fast idle regen (6 HP/s)
+
+### HP System
+- 100 HP max; green bar in HUD (turns yellow at <55%, red at <28%)
+- Swim damage: −1 HP/0.5s (Predator: −0.5, Phara-cat: −1.5)
+- Regen: Phara-cat idle +3 HP/0.5s; others +0.06 HP/0.5s
+- `input.autoJump = true` triggers Phara-cat auto-jump from Cat3D
+
+### Performance (cat-sim-3d Canvas)
+- `dpr={1}`, `antialias: false`, `powerPreference: "high-performance"`
+- Shadow map: 256×256; `far: 500`
+
+### Camera
+- CameraRig: BASE_DIST=14, zooms to MAX_ZOOM=10 extra when sprinting (smooth lerp)
+- Hard cap at MAX_DIST=24 units horizontal so it never drifts infinitely
+
+### Wind Effect
+- `WindEffect.tsx` polls `input.run && (forward||backward)` every 90ms
+- CSS-animated horizontal streaks with pre-computed data (no Math.random in render)
+
+### localStorage keys
+- `catSim3d_tiles`, `catSim3d_pos`, `catSim3d_cat`, `catSim3d_gps`, `catSim3d_currency`, `catSim3d_gear`, `catSim3d_equipped`, `catSim3d_custom`, `catSim3d_osmMap`, `catSim3d_osmOrigin`
+
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages

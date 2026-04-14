@@ -23,9 +23,12 @@ export interface GearSet {
   wristband: boolean; tunic: boolean; armor: boolean; tailband: boolean;
 }
 
+export type CatClass = "predator" | "alchemist" | "pharacat";
+
 export interface CatCustomization {
   furColor: string;
-  attackType: "paw" | "fire" | "water" | "earth" | "wind";
+  attackType: "paw" | "fire" | "water" | "earth" | "wind" | "heal";
+  catClass: CatClass;
 }
 
 function ls<T>(key: string, fallback: T): T {

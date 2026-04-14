@@ -222,7 +222,7 @@ function SceneEnvironment({
     <>
       <ambientLight ref={ambRef} intensity={biome.ambientIntensity} color={biome.ambientColor} />
       <directionalLight ref={sunRef} position={[80, 120, 80]} intensity={biome.sunIntensity} color={biome.sunColor}
-        castShadow shadow-mapSize-width={512} shadow-mapSize-height={512}
+        castShadow shadow-mapSize-width={256} shadow-mapSize-height={256}
         shadow-camera-near={1} shadow-camera-far={200}
         shadow-camera-left={-40} shadow-camera-right={40} shadow-camera-top={40} shadow-camera-bottom={-40} />
       <hemisphereLight groundColor={biome.hemiGround} intensity={0.28} />
@@ -284,7 +284,7 @@ interface SceneProps {
   currentTileX: number; currentTileZ: number;
   currentTileType: TileEnvType; currentVariant: TileVariant;
   isTransformed: boolean; isInWater: boolean; level: number;
-  furColor: string; attackType: string; equipped: GearSet;
+  furColor: string; attackType: string; equipped: GearSet; catClass: string;
   projRef: React.MutableRefObject<ProjectileData[]>;
   onFrame: () => void; onTimeUpdate: (t: number) => void;
   onCollect: (type: CurrencyType) => void;
@@ -296,7 +296,7 @@ function FrameTicker({ onFrame }: { onFrame: () => void }) { useFrame(onFrame); 
 
 function Scene({
   catRef, visitedTiles, currentTileX, currentTileZ, currentTileType, currentVariant,
-  isTransformed, isInWater, level, furColor, attackType, equipped, projRef,
+  isTransformed, isInWater, level, furColor, attackType, equipped, catClass, projRef,
   onFrame, onTimeUpdate, onCollect, onAttackFired, onPawsChange,
 }: SceneProps) {
   const biome = BIOME_ATMOSPHERE[currentTileType] ?? BIOME_ATMOSPHERE.PLAINS;
@@ -327,6 +327,7 @@ function Scene({
           furColor={furColor}
           attackType={attackType}
           equipped={equipped}
+          catClass={catClass as import("@/lib/storage").CatClass}
           onAttackFired={onAttackFired}
           onPawsChange={onPawsChange}
         />
@@ -348,7 +349,7 @@ function Scene({
 
 interface Props {
   isTransformed?: boolean;
-  furColor: string; attackType: string; equipped: GearSet; level: number;
+  furColor: string; attackType: string; equipped: GearSet; level: number; catClass: string;
   onTileChange: (tileX: number, tileZ: number, type: TileEnvType) => void;
   getCurrentTile: (tileX: number, tileZ: number) => void;
   onDayTimeChange: (t: number) => void;
@@ -358,7 +359,7 @@ interface Props {
 }
 
 export function World3D({
-  isTransformed = false, furColor, attackType, equipped, level,
+  isTransformed = false, furColor, attackType, equipped, level, catClass = "predator",
   onTileChange, getCurrentTile, onDayTimeChange, onCollect, onOpenShop, onPawsChange,
 }: Props) {
   const catRef       = useRef<THREE.Group>(null!);
@@ -405,10 +406,15 @@ export function World3D({
   const canShopRef = useRef(false);
   useEffect(() => { canShopRef.current = currentTileType === "MARKET_BAZAAR"; }, [currentTileType]);
 
+  const catClassRef = useRef(catClass);
+  catClassRef.current = catClass;
+
   const handleAttackFired = useCallback((ev: AttackEvent) => {
     if (projRef.current.length >= 5) projRef.current.shift();
+    // Alchemist: range = TILE_SIZE/4 ≈ 37.5m at speed ~32 u/s → life ≈ 1.17s
+    const life = catClassRef.current === "alchemist" ? 1.18 : 3.5;
     projRef.current.push({
-      type: ev.type, life: 3.5,
+      type: ev.type, life,
       x: ev.position.x, y: ev.position.y, z: ev.position.z,
       dx: ev.direction.x, dy: ev.direction.y, dz: ev.direction.z,
     });
@@ -460,13 +466,13 @@ export function World3D({
   }, [onTileChange, getCurrentTile, getOSMMap, onOpenShop]);
 
   return (
-    <Canvas shadows dpr={[1, 1.5]} camera={{ fov: 65, near: 0.3, far: 700 }} style={{ position: "fixed", inset: 0 }}>
+    <Canvas shadows dpr={1} camera={{ fov: 65, near: 0.3, far: 500 }} gl={{ powerPreference: "high-performance", antialias: false }} style={{ position: "fixed", inset: 0 }}>
       <Scene
         catRef={catRef} visitedTiles={visitedTiles}
         currentTileX={currentTile.x} currentTileZ={currentTile.z}
         currentTileType={currentTileType} currentVariant={currentVariant}
         isTransformed={isTransformed} isInWater={isInWater} level={level}
-        furColor={furColor} attackType={attackType} equipped={equipped}
+        furColor={furColor} attackType={attackType} equipped={equipped} catClass={catClass}
         projRef={projRef}
         onFrame={handleFrame} onTimeUpdate={onDayTimeChange}
         onCollect={onCollect} onAttackFired={handleAttackFired}

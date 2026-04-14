@@ -8,15 +8,17 @@ import { Minimap } from "@/components/Minimap";
 import { Inventory } from "@/components/Inventory";
 import { Shop, type ShopItem } from "@/components/Shop";
 import { PawOverlay } from "@/components/PawOverlay";
+import { WindEffect } from "@/components/WindEffect";
 import type { CurrencyType } from "@/components/Collectibles";
 import {
   loadCat, saveCat, clearAll, loadTiles,
   loadCurrency, saveCurrency, loadGear, saveGear,
   loadEquipped, saveEquipped,
   loadCustomization, saveCustomization,
-  type SavedTile, type Currency, type GearSet, type CatCustomization,
+  type SavedTile, type Currency, type GearSet, type CatCustomization, type CatClass,
 } from "@/lib/storage";
 import { tileTypeFromCoords, type TileEnvType } from "@/lib/rng";
+import { input } from "@/lib/input";
 
 const CAT_COLORS = [
   { name: "Ginger",  value: "#d4956e" },
@@ -29,25 +31,37 @@ const CAT_COLORS = [
   { name: "Tabby",   value: "#8a6835" },
 ];
 
-const ATTACK_TYPES = [
-  { key: "paw",   label: "🐾 Paw Fighter",  desc: "Quick paw swipe" },
-  { key: "fire",  label: "🔥 Fire Mage",     desc: "Flaming fireball" },
-  { key: "water", label: "💧 Water Mage",    desc: "Water orb" },
-  { key: "earth", label: "🪨 Earth Mage",    desc: "Rock projectile" },
-  { key: "wind",  label: "💨 Wind Mage",     desc: "Wind gust" },
-] as const;
+const CLASSES: { key: CatClass; icon: string; name: string; desc: string; color: string; attackType: CatCustomization["attackType"] }[] = [
+  {
+    key: "predator", icon: "🐾", name: "Predator",
+    desc: "Paw melee fighter. Damage resistant. Crouch 3 seconds to turn nearly invisible.",
+    color: "#7a1a1a", attackType: "paw",
+  },
+  {
+    key: "alchemist", icon: "🔥", name: "Alchemist",
+    desc: "Hurls fireballs from distance. Slightly slower, but lethal from afar.",
+    color: "#1a3a7a", attackType: "fire",
+  },
+  {
+    key: "pharacat", icon: "💚", name: "Phara-cat",
+    desc: "No attack. Heals with E. Auto-jumps from danger. Idle self-regen is very fast.",
+    color: "#1a5a2a", attackType: "heal",
+  },
+];
 
 interface SetupProps { onStart: (name: string, custom: CatCustomization) => void }
 
 function SetupScreen({ onStart }: SetupProps) {
   const saved = loadCustomization();
-  const [name, setName]     = useState("");
-  const [color, setColor]   = useState(saved?.furColor ?? "#d4956e");
-  const [attack, setAttack] = useState<CatCustomization["attackType"]>(saved?.attackType ?? "paw");
+  const [name, setName]       = useState("");
+  const [color, setColor]     = useState(saved?.furColor ?? "#d4956e");
+  const [cls, setCls]         = useState<CatClass>(saved?.catClass ?? "predator");
+
+  const selectedClass = CLASSES.find(c => c.key === cls) ?? CLASSES[0];
 
   const handleBegin = () => {
     if (!name.trim()) return;
-    onStart(name.trim(), { furColor: color, attackType: attack });
+    onStart(name.trim(), { furColor: color, attackType: selectedClass.attackType, catClass: cls });
   };
 
   return (
@@ -55,11 +69,11 @@ function SetupScreen({ onStart }: SetupProps) {
       position: "fixed", inset: 0,
       background: "linear-gradient(135deg,#0d0d1a 0%,#1a0d2e 50%,#0d1a2e 100%)",
       display: "flex", alignItems: "center", justifyContent: "center",
-      fontFamily: "'Nunito',sans-serif", overflowY: "auto",
+      fontFamily: "'Nunito',sans-serif", overflowY: "auto", padding: "20px 0",
     }}>
       <div style={{
         background: "rgba(255,255,255,0.05)", borderRadius: 24, padding: "32px 40px",
-        maxWidth: 420, width: "90%", textAlign: "center",
+        maxWidth: 460, width: "90%", textAlign: "center",
         border: "1px solid rgba(255,255,255,0.1)", backdropFilter: "blur(10px)",
       }}>
         <div style={{ fontSize: 56, marginBottom: 6 }}>🐱</div>
@@ -75,6 +89,29 @@ function SetupScreen({ onStart }: SetupProps) {
           onKeyDown={e => { if (e.key === "Enter") handleBegin(); }}
         />
 
+        {/* Class selection */}
+        <div style={{ marginBottom: 22, textAlign: "left" }}>
+          <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginBottom: 10, fontWeight: 700 }}>CHOOSE CLASS</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {CLASSES.map(c => (
+              <button key={c.key} onClick={() => setCls(c.key)} style={{
+                padding: "12px 16px", borderRadius: 12, border: "none", cursor: "pointer",
+                background: cls === c.key ? c.color + "cc" : "rgba(255,255,255,0.05)",
+                outline: cls === c.key ? `2px solid ${c.color}` : "1px solid rgba(255,255,255,0.08)",
+                color: "#fff", fontFamily: "'Nunito',sans-serif", textAlign: "left",
+                display: "flex", alignItems: "flex-start", gap: 12, transition: "all 0.18s ease",
+              }}>
+                <span style={{ fontSize: 26, lineHeight: 1 }}>{c.icon}</span>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 3 }}>{c.name}</div>
+                  <div style={{ fontSize: 11, opacity: 0.72, lineHeight: 1.5 }}>{c.desc}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Fur colour */}
         <div style={{ marginBottom: 20, textAlign: "left" }}>
           <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginBottom: 8, fontWeight: 700 }}>FUR COLOUR</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -88,35 +125,20 @@ function SetupScreen({ onStart }: SetupProps) {
           </div>
         </div>
 
-        <div style={{ marginBottom: 24, textAlign: "left" }}>
-          <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginBottom: 8, fontWeight: 700 }}>ATTACK STYLE</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {ATTACK_TYPES.map(a => (
-              <button key={a.key} onClick={() => setAttack(a.key)} style={{
-                padding: "9px 14px", borderRadius: 10, border: "none", cursor: "pointer",
-                background: attack === a.key ? "rgba(100,100,255,0.3)" : "rgba(255,255,255,0.06)",
-                outline: attack === a.key ? "1px solid rgba(150,150,255,0.7)" : "none",
-                color: "#fff", fontFamily: "'Nunito',sans-serif", fontSize: 13, textAlign: "left",
-                display: "flex", justifyContent: "space-between",
-              }}>
-                <span style={{ fontWeight: 700 }}>{a.label}</span>
-                <span style={{ opacity: 0.55, fontSize: 11 }}>{a.desc}</span>
-              </button>
-            ))}
-          </div>
+        {/* Preview */}
+        <div style={{ width: 60, height: 60, background: color, borderRadius: "50%", margin: "0 auto 20px", border: `3px solid ${selectedClass.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>
+          {selectedClass.icon}
         </div>
-
-        <div style={{ width: 60, height: 60, background: color, borderRadius: "50%", margin: "0 auto 20px", border: "3px solid rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>🐾</div>
 
         <button
           onClick={handleBegin} disabled={!name.trim()}
-          style={{ width: "100%", padding: "13px", borderRadius: 12, border: "none", background: name.trim() ? "linear-gradient(135deg,#7c3aed,#4f46e5)" : "rgba(255,255,255,0.1)", color: name.trim() ? "#fff" : "rgba(255,255,255,0.3)", fontSize: 16, fontWeight: 700, cursor: name.trim() ? "pointer" : "not-allowed", fontFamily: "'Nunito',sans-serif" }}>
-          Begin Adventure
+          style={{ width: "100%", padding: "13px", borderRadius: 12, border: "none", background: name.trim() ? `linear-gradient(135deg,${selectedClass.color},${selectedClass.color}88)` : "rgba(255,255,255,0.1)", color: name.trim() ? "#fff" : "rgba(255,255,255,0.3)", fontSize: 16, fontWeight: 700, cursor: name.trim() ? "pointer" : "not-allowed", fontFamily: "'Nunito',sans-serif" }}>
+          Begin Adventure as {selectedClass.name}
         </button>
 
         <div style={{ marginTop: 16, color: "rgba(255,255,255,0.3)", fontSize: 11, lineHeight: 1.6 }}>
           W/A/S/D move  •  SPACE jump  •  SHIFT run  •  CTRL sneak<br />
-          H Hiss  •  E Attack  •  B Shop  •  M Map  •  Q Inventory
+          H Hiss  •  E Attack/Heal  •  B Shop  •  M Map  •  Q Inventory
         </div>
       </div>
     </div>
@@ -165,7 +187,11 @@ function LevelUpBanner({ level, isTransformOffer, onTransform, onDismiss }: Leve
 
 export default function App() {
   const [catName, setCatName]   = useState<string | null>(() => loadCat()?.name ?? null);
-  const [custom, setCustom]     = useState<CatCustomization | null>(() => loadCustomization());
+  const [custom, setCustom]     = useState<CatCustomization | null>(() => {
+    const c = loadCustomization();
+    if (c && !c.catClass) return { ...c, catClass: "predator" as CatClass };
+    return c;
+  });
   const [currentTile, setCurrentTile] = useState({ x: 0, z: 0 });
   const [currentType, setCurrentType] = useState<TileEnvType | null>(null);
   const [tilesVisited, setTilesVisited] = useState(() => Object.keys(loadTiles()).length || 1);
@@ -180,6 +206,16 @@ export default function App() {
   const [gear, setGear]           = useState<GearSet>(() => loadGear());
   const [equipped, setEquipped]   = useState<GearSet>(() => loadEquipped());
 
+  // HP system
+  const hpRef           = useRef(100);
+  const [hp, setHp]     = useState(100);
+  const prevHpRef       = useRef(100);
+
+  // Refs for stale-closure-safe interval
+  const currentTypeRef = useRef<TileEnvType | null>(null);
+  const catClassRef    = useRef<CatClass>("predator");
+  const levelRef       = useRef(1);
+
   // Paw-grab overlay state
   const [pawsActive, setPawsActive]   = useState(false);
   const [pawEscCount, setPawEscCount] = useState(0);
@@ -188,6 +224,11 @@ export default function App() {
   const prevLevelRef = useRef(level);
   const [levelUpState, setLevelUpState] = useState<{ level: number; isTransformOffer: boolean } | null>(null);
 
+  // Keep refs current
+  currentTypeRef.current = currentType;
+  catClassRef.current    = custom?.catClass ?? "predator";
+  levelRef.current       = level;
+
   useEffect(() => {
     if (level > prevLevelRef.current) {
       prevLevelRef.current = level;
@@ -195,9 +236,59 @@ export default function App() {
     }
   }, [level]);
 
+  // HP regen / swim damage — runs every 500ms
+  useEffect(() => {
+    const id = setInterval(() => {
+      const cls        = catClassRef.current;
+      const type       = currentTypeRef.current;
+      const lvl        = levelRef.current;
+      const isSwimming = (type === "RIVER" || type === "SEA") && lvl >= 5;
+      const isMoving   = input.forward || input.backward || input.left || input.right;
+
+      let delta = 0;
+      // Cold water damage
+      if (isSwimming) {
+        delta -= cls === "predator" ? 0.5 : cls === "pharacat" ? 1.5 : 1.0;
+      }
+      // Regen
+      if (!isSwimming) {
+        if (cls === "pharacat" && !isMoving) {
+          delta += 3;   // ~6 HP/s when idle
+        } else {
+          delta += 0.06; // slow regen ~0.12 HP/s
+        }
+      }
+
+      const prev = hpRef.current;
+      hpRef.current = Math.max(0, Math.min(100, hpRef.current + delta));
+
+      // Pharacat auto-jumps when taking damage
+      if (hpRef.current < prev && cls === "pharacat") {
+        input.autoJump = true;
+      }
+
+      prevHpRef.current = hpRef.current;
+      setHp(Math.round(hpRef.current));
+    }, 500);
+    return () => clearInterval(id);
+  }, []);
+
   const cycleMap = useCallback(() => {
     setVisitedSnapshot(loadTiles());
     setMapMode(m => ((m + 1) % 3) as 0 | 1 | 2);
+  }, []);
+
+  const handleAttack = useCallback(() => {
+    const cls = catClassRef.current;
+    if (cls === "pharacat") {
+      // Phara-cat uses E to self-heal
+      hpRef.current = Math.min(100, hpRef.current + 18);
+      setHp(Math.round(hpRef.current));
+    } else {
+      input.attack = true;
+      input.attackConsumed = false;
+      setTimeout(() => { input.attack = false; }, 60);
+    }
   }, []);
 
   useEffect(() => {
@@ -205,10 +296,11 @@ export default function App() {
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === "KeyM") cycleMap();
       if (e.code === "KeyQ") setShowInventory(v => !v);
+      if (e.code === "KeyE") handleAttack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cycleMap]);
+  }, [cycleMap, handleAttack]);
 
   const handleStart = useCallback((name: string, c: CatCustomization) => {
     saveCat({ name }); saveCustomization(c);
@@ -275,12 +367,13 @@ export default function App() {
   }, []);
 
   // Night vision CSS filter — applied only to the 3D canvas wrapper
-  const isNight = dayTime < 5.5 || dayTime > 20.5;
+  const isNight  = dayTime < 5.5 || dayTime > 20.5;
   const nvFilter = isNight
     ? "brightness(2.0) hue-rotate(98deg) saturate(0.48) contrast(1.1)"
     : "none";
 
-  const canShop = currentType === "MARKET_BAZAAR";
+  const canShop  = currentType === "MARKET_BAZAAR";
+  const catClass = custom?.catClass ?? "predator";
 
   if (!catName || !custom) return <SetupScreen onStart={handleStart} />;
 
@@ -294,6 +387,7 @@ export default function App() {
           isTransformed={isTransformed}
           furColor={custom.furColor}
           attackType={custom.attackType}
+          catClass={catClass}
           equipped={equipped}
           level={level}
           onTileChange={handleTileChange}
@@ -310,16 +404,19 @@ export default function App() {
         tileX={currentTile.x} tileZ={currentTile.z}
         currentType={currentType} tilesVisited={tilesVisited}
         level={level} dayTime={dayTime}
-        currency={currency} gear={gear} attackType={custom.attackType}
+        currency={currency} gear={gear}
+        attackType={custom.attackType} catClass={catClass}
+        hp={hp} maxHp={100}
         mapMode={mapMode} onCycleMap={cycleMap}
         onNewGame={handleNewGame} onOpenShop={handleOpenShop}
         onOpenInventory={() => setShowInventory(v => !v)}
+        onAttack={handleAttack}
         canShop={canShop}
         isInWater={currentType === "RIVER" || currentType === "SEA"}
       />
 
       {!anyModalOpen && <MobileControls />}
-
+      <WindEffect />
       {pawsActive && <PawOverlay escapeCount={pawEscCount} />}
 
       {mapMode === 2 && (
