@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { TILE_ENV_TYPES, getTileVariant, type TileEnvType } from "@/lib/rng";
 import type { Currency, GearSet, CatClass } from "@/lib/storage";
 import { LEVEL_THRESHOLDS } from "@/lib/levels";
@@ -122,21 +122,32 @@ function cooldownArcPath(progress: number): string {
 
 function useAbilityCooldown() {
   const [cooldownProg, setCooldownProg] = useState(0);
-  const [chargeProg, setChargeProg] = useState(0);
+  const [chargeProg, setChargeProg]     = useState(0);
+  const [isReady, setIsReady]           = useState(false);
+  const wasOnCooldown = useRef(false);
   useEffect(() => {
     let raf: number;
+    let readyTimer: ReturnType<typeof setTimeout> | null = null;
     const tick = () => {
       const now = Date.now();
       const remaining = cooldownState.endMs - now;
-      setCooldownProg(remaining > 0 ? remaining / cooldownState.duration : 0);
+      const prog = remaining > 0 ? remaining / cooldownState.duration : 0;
+      setCooldownProg(prog);
+      // Detect transition from on-cooldown → ready → flash pulse
+      if (wasOnCooldown.current && prog === 0) {
+        setIsReady(true);
+        if (readyTimer) clearTimeout(readyTimer);
+        readyTimer = setTimeout(() => setIsReady(false), 420);
+      }
+      wasOnCooldown.current = prog > 0;
       const chargeElapsed = cooldownState.chargeStartMs > 0 ? now - cooldownState.chargeStartMs : 0;
       setChargeProg(cooldownState.chargeStartMs > 0 ? Math.min(chargeElapsed / cooldownState.chargeDuration, 1) : 0);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); if (readyTimer) clearTimeout(readyTimer); };
   }, []);
-  return { cooldownProg, chargeProg };
+  return { cooldownProg, chargeProg, isReady };
 }
 
 export function HUD3D({
@@ -157,7 +168,7 @@ export function HUD3D({
   const wIcon    = weatherIcon(weather);
 
   const cls = CLASS_INFO[catClass] ?? CLASS_INFO.predator;
-  const { cooldownProg, chargeProg } = useAbilityCooldown();
+  const { cooldownProg, chargeProg, isReady } = useAbilityCooldown();
 
   const attackIcon: Record<string, string> = {
     paw: "🐾", fire: "🔥", water: "💧", earth: "🪨", wind: "💨", heal: "💚",
@@ -251,15 +262,18 @@ export function HUD3D({
           style={{
             position: "relative", width: 62, height: 62, borderRadius: "50%",
             background: `radial-gradient(circle at 40% 35%, ${cls.color}dd, ${cls.color}88)`,
-            border: cooldownProg > 0 ? "2.5px solid rgba(255,255,255,0.18)" : "2.5px solid rgba(255,255,255,0.35)",
+            border: cooldownProg > 0 ? "2.5px solid rgba(255,255,255,0.18)" : isReady ? "2.5px solid #ffffff" : "2.5px solid rgba(255,255,255,0.35)",
             color: "#fff", fontSize: 24, cursor: "pointer",
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1,
             boxShadow: cooldownProg > 0
               ? `0 2px 10px rgba(0,0,0,0.55)`
-              : `0 4px 18px rgba(0,0,0,0.55), 0 0 10px ${cls.color}55`,
+              : isReady
+                ? `0 4px 22px rgba(0,0,0,0.55), 0 0 22px ${cls.color}cc, 0 0 40px ${cls.color}55`
+                : `0 4px 18px rgba(0,0,0,0.55), 0 0 10px ${cls.color}55`,
             fontFamily: "'Nunito',sans-serif",
             opacity: cooldownProg > 0 ? 0.7 : 1,
-            transition: "opacity 0.15s, box-shadow 0.15s",
+            transform: isReady ? "scale(1.12)" : "scale(1)",
+            transition: "opacity 0.15s, box-shadow 0.2s, transform 0.15s, border 0.15s",
           }}>
           {cls.attackIcon}
           <span style={{ fontSize: 9, opacity: 0.85, letterSpacing: 0.3, lineHeight: 1 }}>E</span>

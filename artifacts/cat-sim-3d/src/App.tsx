@@ -19,6 +19,7 @@ import {
 } from "@/lib/storage";
 import { tileTypeFromCoords, type TileEnvType } from "@/lib/rng";
 import { input } from "@/lib/input";
+import { cooldownState } from "@/lib/cooldownState";
 
 const CAT_COLORS = [
   { name: "Ginger",  value: "#d4956e" },
@@ -281,9 +282,13 @@ export default function App() {
   const handleAttack = useCallback(() => {
     const cls = catClassRef.current;
     if (cls === "pharacat") {
-      // Phara-cat uses E to self-heal
+      // Phara-cat heals with E, gated by the 5s cooldown
+      if (cooldownState.endMs > Date.now()) return;   // still on cooldown
       hpRef.current = Math.min(100, hpRef.current + 18);
       setHp(Math.round(hpRef.current));
+      const PHARACAT_CD = 5000;
+      cooldownState.endMs = Date.now() + PHARACAT_CD;
+      cooldownState.duration = PHARACAT_CD;
     } else {
       // Set attack; Cat3D will clear input.attack once consumed (no timeout race condition)
       input.attack = true;
