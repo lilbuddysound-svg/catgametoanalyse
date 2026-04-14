@@ -3,6 +3,7 @@ import { TILE_ENV_TYPES, getTileVariant, type TileEnvType } from "@/lib/rng";
 import type { Currency, GearSet, CatClass } from "@/lib/storage";
 import { LEVEL_THRESHOLDS } from "@/lib/levels";
 import { cooldownState } from "@/lib/cooldownState";
+import { input } from "@/lib/input";
 export { LEVEL_THRESHOLDS, getLevel } from "@/lib/levels";
 
 function timeIcon(hour: number): string {
@@ -261,7 +262,14 @@ export function HUD3D({
           </div>
         )}
         <button
-          onPointerDown={(e) => { e.stopPropagation(); onAttack(); }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            onAttack();
+            input.attackHeld = true;
+          }}
+          onPointerUp={() => { input.attackHeld = false; }}
+          onPointerLeave={() => { input.attackHeld = false; }}
           style={{
             position: "relative", width: 62, height: 62, borderRadius: "50%",
             background: `radial-gradient(circle at 40% 35%, ${cls.color}dd, ${cls.color}88)`,

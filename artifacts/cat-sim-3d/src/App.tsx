@@ -20,6 +20,7 @@ import {
 import { tileTypeFromCoords, type TileEnvType } from "@/lib/rng";
 import { input } from "@/lib/input";
 import { cooldownState } from "@/lib/cooldownState";
+import { loadOSMCache } from "@/lib/osm";
 
 const CAT_COLORS = [
   { name: "Ginger",  value: "#d4956e" },
@@ -186,6 +187,56 @@ function LevelUpBanner({ level, isTransformOffer, onTransform, onDismiss }: Leve
   );
 }
 
+function GpsPrompt() {
+  const [show, setShow] = useState(() => !loadOSMCache()?.origin);
+  const [requesting, setRequesting] = useState(false);
+
+  useEffect(() => {
+    if (loadOSMCache()?.origin) setShow(false);
+  }, []);
+
+  if (!show) return null;
+
+  const request = () => {
+    setRequesting(true);
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        () => { setShow(false); window.location.reload(); },
+        () => { setRequesting(false); setShow(false); },
+        { enableHighAccuracy: false, timeout: 8000 }
+      );
+    } else { setShow(false); }
+  };
+
+  return (
+    <div style={{
+      position: "fixed", bottom: 130, left: "50%", transform: "translateX(-50%)",
+      zIndex: 25, pointerEvents: "auto",
+      background: "rgba(10,20,40,0.88)", border: "1px solid rgba(100,180,255,0.3)",
+      borderRadius: 14, padding: "9px 16px",
+      display: "flex", alignItems: "center", gap: 10,
+      backdropFilter: "blur(8px)", fontFamily: "'Nunito',sans-serif",
+      maxWidth: "90vw",
+    }}>
+      <span style={{ fontSize: 18 }}>🌍</span>
+      <span style={{ color: "rgba(200,230,255,0.85)", fontSize: 12, flex: 1 }}>
+        Share location for real-world terrain
+      </span>
+      <button onClick={request} disabled={requesting} style={{
+        background: "rgba(80,160,255,0.25)", border: "1px solid rgba(100,180,255,0.5)",
+        borderRadius: 9, color: "#88ccff", fontSize: 11, padding: "4px 10px",
+        cursor: "pointer", fontFamily: "'Nunito',sans-serif", flexShrink: 0,
+      }}>
+        {requesting ? "…" : "Enable"}
+      </button>
+      <button onClick={() => setShow(false)} style={{
+        background: "none", border: "none", color: "rgba(255,255,255,0.35)",
+        fontSize: 16, cursor: "pointer", padding: 0, lineHeight: 1,
+      }}>✕</button>
+    </div>
+  );
+}
+
 export default function App() {
   const [catName, setCatName]   = useState<string | null>(() => loadCat()?.name ?? null);
   const [custom, setCustom]     = useState<CatCustomization | null>(() => {
@@ -202,6 +253,7 @@ export default function App() {
   const [mapMode, setMapMode]     = useState<0 | 1 | 2>(0);
   const [showInventory, setShowInventory] = useState(false);
   const [showShop, setShowShop]   = useState(false);
+  const [showNewCatConfirm, setShowNewCatConfirm] = useState(false);
   const [isTransformed, setIsTransformed] = useState(false);
   const [dayTime, setDayTime]     = useState(8);
   const [currency, setCurrency]   = useState<Currency>(() => loadCurrency());
@@ -283,16 +335,15 @@ export default function App() {
   const handleAttack = useCallback(() => {
     const cls = catClassRef.current;
     if (cls === "pharacat") {
-      // Phara-cat heals with E, gated by the 5s cooldown
-      if (cooldownState.endMs > Date.now()) return;   // still on cooldown
+      if (cooldownState.endMs > Date.now()) return;
       hpRef.current = Math.min(100, hpRef.current + 18);
       setHp(Math.round(hpRef.current));
       const PHARACAT_CD = 5000;
       cooldownState.endMs = Date.now() + PHARACAT_CD;
       cooldownState.duration = PHARACAT_CD;
     } else {
-      // Set attack; Cat3D will clear input.attack once consumed (no timeout race condition)
       input.attack = true;
+      input.attackHeld = true;
       input.attackConsumed = false;
     }
   }, []);
@@ -302,10 +353,19 @@ export default function App() {
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === "KeyM") cycleMap();
       if (e.code === "KeyQ") setShowInventory(v => !v);
+      // E keydown: start attack/charge. E keyup: release charge (handled by World3D updateInput too)
       if (e.code === "KeyE") handleAttack();
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.code === "KeyE") input.attackHeld = false;
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+    };
   }, [cycleMap, handleAttack]);
 
   const handleStart = useCallback((name: string, c: CatCustomization) => {
@@ -324,9 +384,7 @@ export default function App() {
     setCurrentType(saved?.type ?? tileTypeFromCoords(tileX, tileZ));
   }, []);
   const handleGoHome      = useCallback(() => { input.goHome = true; }, []);
-  const handleNewGame     = useCallback(() => {
-    if (window.confirm("Start a new cat? All progress will be lost.")) { clearAll(); window.location.reload(); }
-  }, []);
+  const handleNewGame     = useCallback(() => { setShowNewCatConfirm(true); }, []);
   const handleTransform      = useCallback(() => { setIsTransformed(true); setLevelUpState(null); }, []);
   const handleDismissLevelUp = useCallback(() => setLevelUpState(null), []);
   const handleDayTimeChange  = useCallback((t: number) => setDayTime(t), []);
@@ -430,6 +488,9 @@ export default function App() {
       <WindEffect />
       {pawsActive && <PawOverlay escapeCount={pawEscCount} />}
 
+      {/* GPS/OSM location prompt — shown only when no real-world map data is loaded */}
+      <GpsPrompt />
+
       {/* mapMode 0 = minimap on, 1 = full GeoMap, 2 = no map */}
       {mapMode === 0 && (
         <Minimap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} />
@@ -445,6 +506,48 @@ export default function App() {
       )}
       {levelUpState && (
         <LevelUpBanner level={levelUpState.level} isTransformOffer={levelUpState.isTransformOffer} onTransform={handleTransform} onDismiss={handleDismissLevelUp} />
+      )}
+
+      {/* New Cat confirmation modal — avoids window.confirm which is blocked in cross-origin iframes */}
+      {showNewCatConfirm && (
+        <div style={{
+          position: "fixed", inset: 0, zIndex: 80,
+          background: "rgba(0,0,0,0.75)", backdropFilter: "blur(8px)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: "'Nunito',sans-serif",
+        }}>
+          <div style={{
+            background: "linear-gradient(135deg,#1a0808,#2a1010)",
+            border: "1px solid rgba(255,80,80,0.3)", borderRadius: 22,
+            padding: "28px 30px", color: "#fff", textAlign: "center",
+            maxWidth: 320, width: "90vw",
+          }}>
+            <div style={{ fontSize: 38, marginBottom: 10 }}>🐾</div>
+            <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 8 }}>Start a New Cat?</div>
+            <div style={{ fontSize: 13, opacity: 0.65, marginBottom: 24, lineHeight: 1.5 }}>
+              All your progress, currency, and gear will be permanently deleted.
+            </div>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
+              <button
+                onClick={() => setShowNewCatConfirm(false)}
+                style={{
+                  flex: 1, padding: "10px 0", borderRadius: 12,
+                  background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.2)",
+                  color: "#fff", fontSize: 14, cursor: "pointer", fontFamily: "'Nunito',sans-serif",
+                }}
+              >Cancel</button>
+              <button
+                onClick={() => { clearAll(); window.location.reload(); }}
+                style={{
+                  flex: 1, padding: "10px 0", borderRadius: 12,
+                  background: "rgba(220,50,50,0.35)", border: "1px solid rgba(255,80,80,0.5)",
+                  color: "#ffbbbb", fontSize: 14, fontWeight: 700, cursor: "pointer",
+                  fontFamily: "'Nunito',sans-serif",
+                }}
+              >Yes, Reset</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

@@ -26,6 +26,7 @@ export interface AttackEvent {
   type: string;
   position: THREE.Vector3;
   direction: THREE.Vector3;
+  chargeLevel?: number;   // 0-1, Alchemist mega-fireball charge
 }
 
 interface Props {
@@ -97,7 +98,12 @@ export function Cat3D({
   const bodyAnimRef = useRef<THREE.Group>(null);
   const pawFLRef   = useRef<THREE.Mesh>(null);
   const pawFRRef   = useRef<THREE.Mesh>(null);
-  const hissRingRef = useRef<THREE.Mesh>(null);
+  const hissRingRef   = useRef<THREE.Mesh>(null);
+  const chargeOrbRef  = useRef<THREE.Mesh>(null);
+  const shadowRef     = useRef<THREE.Mesh>(null);
+
+  const MAX_CHARGE_MS = 3000;
+  const MIN_FIRE_MS   = 150;
 
   const scale = isTransformed ? 2.2 : 1;
 
@@ -319,27 +325,38 @@ export function Cat3D({
     const COOLDOWN_MS = catClass === "alchemist" ? 2000 : catClass === "pharacat" ? 5000 : 600;
 
     if (catClass === "alchemist") {
+      // Start charging when E pressed (and not on cooldown)
       if (input.attack && !input.attackConsumed && !onCooldown && !alchemistCharging.current) {
         alchemistCharging.current = true;
         alchemistChargeMs.current = 0;
         cooldownState.chargeStartMs = Date.now();
+        cooldownState.chargeDuration = MAX_CHARGE_MS;
         input.attack = false;
         input.attackConsumed = true;
       }
       if (alchemistCharging.current) {
         alchemistChargeMs.current += delta * 1000;
-        if (alchemistChargeMs.current >= 600) {
+        const chargeLevel = Math.min(alchemistChargeMs.current / MAX_CHARGE_MS, 1);
+        // Fire when E released (after MIN_FIRE_MS) OR when max charge is reached
+        const shouldFire = (!input.attackHeld && alchemistChargeMs.current >= MIN_FIRE_MS)
+                        || alchemistChargeMs.current >= MAX_CHARGE_MS;
+        if (shouldFire) {
           alchemistCharging.current = false;
           cooldownState.chargeStartMs = 0;
           attackTime.current = ATTACK_DURATION;
           sounds.attack();
           if (onAttackFired && catRef.current) {
-            const fwd = new THREE.Vector3(Math.sin(rotation.current), 0, Math.cos(rotation.current));
-            onAttackFired({ type: attackType, position: catRef.current.position.clone().add(new THREE.Vector3(0, 1.5, 0)), direction: fwd });
+            const fwd = new THREE.Vector3(Math.sin(rotation.current), 0.06, Math.cos(rotation.current)).normalize();
+            const spawnOff = 1.5 + chargeLevel * 1.5;
+            const spawnPos = catRef.current.position.clone()
+              .add(new THREE.Vector3(fwd.x * spawnOff, 1.5 * scale, fwd.z * spawnOff));
+            onAttackFired({ type: attackType, position: spawnPos, direction: fwd, chargeLevel });
           }
-          attackCooldownMs.current = COOLDOWN_MS;
-          cooldownState.endMs = Date.now() + COOLDOWN_MS;
-          cooldownState.duration = COOLDOWN_MS;
+          // Longer cooldown for bigger shots: 1.5 s base + up to 3 s extra
+          const cd = 1500 + chargeLevel * 2500;
+          attackCooldownMs.current = cd;
+          cooldownState.endMs = Date.now() + cd;
+          cooldownState.duration = cd;
         }
       }
     } else if (catClass === "pharacat") {
@@ -503,6 +520,43 @@ export function Cat3D({
         hissRingRef.current.visible = false;
       }
     }
+
+    // --- Blob shadow ---
+    if (shadowRef.current && catRef.current) {
+      const cp = catRef.current.position;
+      shadowRef.current.position.set(cp.x, 0.04, cp.z);
+      const h = Math.max(0, cp.y - 0.2);
+      const ss = Math.max(0.15, 1 - h * 0.055) * scale;
+      shadowRef.current.scale.set(ss * 1.4, 1, ss * 1.05);
+      (shadowRef.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0.04, ss * 0.32);
+    }
+
+    // --- Alchemist charge orb ---
+    if (chargeOrbRef.current && catRef.current && catClass === "alchemist") {
+      if (alchemistCharging.current) {
+        const cl = Math.min(alchemistChargeMs.current / MAX_CHARGE_MS, 1);
+        // 0.42 → 2.1m radius = 5× bigger than cat at max charge
+        const orbR   = 0.42 + cl * 1.68;
+        const pulse  = 1 + Math.sin(alchemistChargeMs.current * 0.022) * 0.07 * cl;
+        const fwdX   = Math.sin(rotation.current);
+        const fwdZ   = Math.cos(rotation.current);
+        const dist   = 1.6 + orbR;
+        chargeOrbRef.current.visible = true;
+        chargeOrbRef.current.position.set(
+          catRef.current.position.x + fwdX * dist,
+          catRef.current.position.y + 1.5 * scale,
+          catRef.current.position.z + fwdZ * dist,
+        );
+        chargeOrbRef.current.scale.setScalar(orbR * pulse);
+        const mat = chargeOrbRef.current.material as THREE.MeshStandardMaterial;
+        // Color: deep orange → blinding white-yellow at max
+        mat.color.setHSL(0.075 - cl * 0.055, 1, 0.45 + cl * 0.35);
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 2.5 + cl * 9;
+      } else {
+        chargeOrbRef.current.visible = false;
+      }
+    }
   });
 
   const actualFur  = isTransformed ? "#ff8c00" : furColor;
@@ -655,6 +709,31 @@ export function Cat3D({
           )}
         </group>
       </group>
+
+      {/* Blob shadow — flat ellipse on the ground, tracks cat x/z in world space */}
+      <mesh ref={shadowRef} position={[75, 0.04, 75]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1, 16]} />
+        <meshBasicMaterial color="#000000" transparent opacity={0.28} depthWrite={false} />
+      </mesh>
+
+      {/* Alchemist charge orb — grows in front of cat while holding E */}
+      {catClass === "alchemist" && (
+        <mesh ref={chargeOrbRef} visible={false} position={[75, 2, 75]}>
+          <sphereGeometry args={[1, 14, 10]} />
+          <meshStandardMaterial
+            color="#ff8800"
+            emissive="#ff8800"
+            emissiveIntensity={4}
+            transparent
+            opacity={0.82}
+            roughness={0.0}
+            metalness={0.0}
+            toneMapped={false}
+          />
+          {/* Glow light travels with the orb — only active when orb is visible */}
+          <pointLight color="#ff6600" intensity={8} distance={16} decay={2} />
+        </mesh>
+      )}
     </>
   );
 }

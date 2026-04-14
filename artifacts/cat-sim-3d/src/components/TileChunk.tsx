@@ -9,17 +9,29 @@ interface Props {
   type: TileEnvType | null;
   isFog: boolean;
   fogColor?: string;
+  /** If false, skip Rapier RigidBody (outer fog tiles that player can never reach) */
+  withPhysics?: boolean;
 }
 
-export function TileChunk({ tileX, tileZ, type, isFog, fogColor = "#3a3d44" }: Props) {
-  const worldX = tileX * TILE_SIZE + TILE_SIZE / 2;
-  const worldZ = tileZ * TILE_SIZE + TILE_SIZE / 2;
-  const envInfo = type ? TILE_ENV_TYPES[type] : null;
+export function TileChunk({ tileX, tileZ, type, isFog, fogColor = "#3a3d44", withPhysics = true }: Props) {
+  const worldX    = tileX * TILE_SIZE + TILE_SIZE / 2;
+  const worldZ    = tileZ * TILE_SIZE + TILE_SIZE / 2;
+  const envInfo   = type ? TILE_ENV_TYPES[type] : null;
   const groundColor = envInfo?.groundColor ?? "#7ec850";
-  const variant = type ? getTileVariant(tileX, tileZ) : null;
+  const variant   = type ? getTileVariant(tileX, tileZ) : null;
 
   if (isFog) {
-    // Fog-of-war tile: color blends into the fog so distant unvisited areas are invisible
+    // Fog-of-war tile: color matches biome fog so unvisited areas blend into the distance
+    if (!withPhysics) {
+      // Outer ring (radius 2) — visual-only cheap flat plane, no physics actor
+      return (
+        <mesh position={[worldX, 0, worldZ]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={false}>
+          <planeGeometry args={[TILE_SIZE, TILE_SIZE]} />
+          <meshBasicMaterial color={fogColor} fog />
+        </mesh>
+      );
+    }
+    // Inner fog tiles (radius 1) — need physics in case cat just stepped on them
     return (
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
@@ -32,7 +44,7 @@ export function TileChunk({ tileX, tileZ, type, isFog, fogColor = "#3a3d44" }: P
 
   return (
     <group>
-      {/* Ground slab — only collider needed (single fixed cuboid, very cheap) */}
+      {/* Ground slab with physics */}
       <RigidBody type="fixed" colliders="cuboid" position={[worldX, -0.3, worldZ]}>
         <mesh receiveShadow>
           <boxGeometry args={[TILE_SIZE, 0.6, TILE_SIZE]} />
@@ -40,12 +52,9 @@ export function TileChunk({ tileX, tileZ, type, isFog, fogColor = "#3a3d44" }: P
         </mesh>
       </RigidBody>
 
-      {/* Environment decorations — purely visual, no physics (hull colliders caused trimesh errors) */}
+      {/* Environment decorations — visual only */}
       {type && variant && (
-        <group
-          position={[0, 0, 0]}
-          scale={[variant.objectScale, variant.objectScale, variant.objectScale]}
-        >
+        <group scale={[variant.objectScale, variant.objectScale, variant.objectScale]}>
           <EnvironmentObjects
             type={type}
             tileX={tileX}

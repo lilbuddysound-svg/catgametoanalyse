@@ -30,6 +30,7 @@ const PROJ_EMISSIVE: Record<string, string> = {
 interface ProjectileData {
   type: string; x: number; y: number; z: number;
   dx: number; dy: number; dz: number; life: number;
+  chargeLevel?: number;  // 0-1 for Alchemist mega-fireball
 }
 
 function updateInput(e: KeyboardEvent, down: boolean) {
@@ -49,8 +50,8 @@ function updateInput(e: KeyboardEvent, down: boolean) {
       if (down) input.hiss = true;
       break;
     case "KeyE":
-      if (down) { input.attack = true; input.attackConsumed = false; }
-      else input.attack = false;
+      if (down) { input.attack = true; input.attackHeld = true; input.attackConsumed = false; }
+      else { input.attack = false; input.attackHeld = false; }
       break;
     case "KeyB": input.interact = down; break;
   }
@@ -405,23 +406,30 @@ function ProjectilesLayer({ projRef }: { projRef: React.MutableRefObject<Project
         return;
       }
       const p = alive[i];
-      p.x += p.dx * 32 * delta;
-      p.y += p.dy * 32 * delta;
-      p.z += p.dz * 32 * delta;
+      const cl = p.chargeLevel ?? 0;
+      // Speed: base 32 u/s; mega fireballs are slower (more dramatic)
+      const speed = cl > 0 ? Math.max(14, 32 - cl * 12) : 32;
+      p.x += p.dx * speed * delta;
+      p.y += p.dy * speed * delta;
+      p.z += p.dz * speed * delta;
       mesh.position.set(p.x, p.y, p.z);
-      mesh.rotation.y += delta * 4;
+      mesh.rotation.y += delta * (cl > 0 ? 2 : 4);
       mesh.visible = true;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.color.setStyle(PROJ_COLORS[p.type] ?? "#ffffff");
       mat.emissive.setStyle(PROJ_EMISSIVE[p.type] ?? "#888888");
-      // Pulsing scale — faster wobble for drama
-      mesh.scale.setScalar(1 + Math.sin(p.life * 18) * 0.14);
+      // Scale by chargeLevel: 1× at 0 charge → 6× at full charge (≈5× bigger than cat body)
+      const baseRadius = 1 + cl * 5;
+      const pulse = 1 + Math.sin(p.life * 18) * 0.09;
+      mesh.scale.setScalar(baseRadius * pulse);
+      mat.emissiveIntensity = 1.8 + cl * 5;
 
-      // Point light follows the ball — glow illuminates nearby terrain
+      // Point light follows ball — bigger light for mega shots
       if (light) {
         light.position.set(p.x, p.y, p.z);
         light.color.setStyle(PROJ_EMISSIVE[p.type] ?? "#ff5500");
-        light.intensity = 3.5 + Math.sin(p.life * 22) * 1.2;
+        light.intensity = (3.5 + cl * 12) + Math.sin(p.life * 22) * 1.2;
+        light.distance  = 14 + cl * 26;
       }
     });
   });
@@ -482,12 +490,14 @@ function Scene({
 }: SceneProps) {
   const biome = BIOME_ATMOSPHERE[currentTileType] ?? BIOME_ATMOSPHERE.PLAINS;
 
-  const tiles: Array<{ tx: number; tz: number; isFog: boolean; type: TileEnvType | null }> = [];
+  const tiles: Array<{ tx: number; tz: number; isFog: boolean; withPhysics: boolean; type: TileEnvType | null }> = [];
   for (let dx = -RENDER_RADIUS; dx <= RENDER_RADIUS; dx++) {
     for (let dz = -RENDER_RADIUS; dz <= RENDER_RADIUS; dz++) {
       const tx = currentTileX + dx; const tz = currentTileZ + dz;
       const saved = visitedTiles[`${tx}:${tz}`];
-      tiles.push({ tx, tz, isFog: !saved, type: saved?.type ?? null });
+      // Only inner ring tiles (|dx|≤1 AND |dz|≤1) need physics — outer fog ring is visual only
+      const withPhysics = !saved ? (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) : true;
+      tiles.push({ tx, tz, isFog: !saved, withPhysics, type: saved?.type ?? null });
     }
   }
 
@@ -497,8 +507,8 @@ function Scene({
         <SceneEnvironment biome={biome} variant={currentVariant} onTimeUpdate={onTimeUpdate} />
         <WeatherSystem weather={currentVariant.weather} />
         <CuboidCollider args={[8000, 1, 8000]} position={[0, -5, 0]} />
-        {tiles.map(({ tx, tz, isFog, type }) => (
-          <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} fogColor={biome.fogColor} />
+        {tiles.map(({ tx, tz, isFog, withPhysics, type }) => (
+          <TileChunk key={`${tx}:${tz}`} tileX={tx} tileZ={tz} type={type} isFog={isFog} fogColor={biome.fogColor} withPhysics={withPhysics} />
         ))}
         <Cat3D
           catRef={catRef}
@@ -618,12 +628,14 @@ export function World3D({
 
   const handleAttackFired = useCallback((ev: AttackEvent) => {
     if (projRef.current.length >= 5) projRef.current.shift();
-    // Alchemist: range = TILE_SIZE/4 ≈ 37.5m at speed ~32 u/s → life ≈ 1.17s
-    const life = catClassRef.current === "alchemist" ? 1.18 : 3.5;
+    // Alchemist: life scales with charge — bigger ball travels longer
+    const cl = ev.chargeLevel ?? 0;
+    const life = catClassRef.current === "alchemist" ? 1.2 + cl * 2.8 : 3.5;
     projRef.current.push({
       type: ev.type, life,
       x: ev.position.x, y: ev.position.y, z: ev.position.z,
       dx: ev.direction.x, dy: ev.direction.y, dz: ev.direction.z,
+      chargeLevel: cl,
     });
   }, []);
 
