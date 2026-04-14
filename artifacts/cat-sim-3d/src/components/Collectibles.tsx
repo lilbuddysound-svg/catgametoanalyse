@@ -25,7 +25,6 @@ function CollectibleMesh({ type }: { type: CurrencyType }) {
     <group>
       <mesh castShadow><capsuleGeometry args={[0.07, 0.5, 4, 8]} />{mat}</mesh>
       <mesh position={[0.12, 0.1, 0]} rotation={[0, 0, 0.5]}>
-        <ellipsoidGeometry />
         <sphereGeometry args={[0.12, 6, 5]} />{mat}
       </mesh>
       <mesh position={[-0.1, 0.05, 0]} rotation={[0, 0, -0.4]}>
