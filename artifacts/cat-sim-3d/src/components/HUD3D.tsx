@@ -25,7 +25,11 @@ interface Props {
   level: number; dayTime: number;
   currency: Currency; gear: GearSet;
   attackType: string;
-  onShowMap: () => void; onNewGame: () => void; onOpenShop: () => void;
+  mapMode: 0 | 1 | 2;
+  onCycleMap: () => void;
+  onNewGame: () => void;
+  onOpenShop: () => void;
+  onOpenInventory: () => void;
   canShop: boolean; isInWater: boolean;
 }
 
@@ -49,9 +53,9 @@ function HomeArrow({ tileX, tileZ }: { tileX: number; tileZ: number }) {
 
 function LevelBar({ level, tilesVisited }: { level: number; tilesVisited: number }) {
   const isMax = level >= 10;
-  const next = isMax ? LEVEL_THRESHOLDS[9] : LEVEL_THRESHOLDS[level];
-  const prev = LEVEL_THRESHOLDS[level - 1];
-  const prog = isMax ? 1 : (tilesVisited - prev) / (next - prev);
+  const next  = isMax ? LEVEL_THRESHOLDS[9] : LEVEL_THRESHOLDS[level];
+  const prev  = LEVEL_THRESHOLDS[level - 1];
+  const prog  = isMax ? 1 : (tilesVisited - prev) / (next - prev);
   const stars = "★".repeat(Math.min(level, 9)) + (isMax ? "✨" : "");
   return (
     <div style={{ marginTop: 6 }}>
@@ -71,28 +75,15 @@ function LevelBar({ level, tilesVisited }: { level: number; tilesVisited: number
   );
 }
 
-function GearRow({ gear }: { gear: GearSet }) {
-  const ICONS: [keyof GearSet, string][] = [
-    ["helmet","⛑️"],["glasses","🥽"],["necklace","📿"],
-    ["wristband","💜"],["tunic","👘"],["armor","🛡️"],["tailband","🎀"],
-  ];
-  const owned = ICONS.filter(([k]) => gear[k]);
-  if (owned.length === 0) return null;
-  return (
-    <div style={{ marginTop: 5, display: "flex", gap: 4, flexWrap: "wrap" }}>
-      {owned.map(([, icon]) => (
-        <span key={icon} style={{ fontSize: 14 }}>{icon}</span>
-      ))}
-    </div>
-  );
-}
+const MAP_LABELS: Record<number, string> = { 0: "🗺 Map", 1: "🗺 Mini", 2: "🗺 Off" };
 
 export function HUD3D({
   catName, tileX, tileZ, currentType, tilesVisited, level, dayTime,
   currency = { feathers: 0, goldfish: 0, cotton: 0 },
   gear = { helmet: false, glasses: false, necklace: false, wristband: false, tunic: false, armor: false, tailband: false },
   attackType = "paw",
-  onShowMap, onNewGame, onOpenShop, canShop = false, isInWater = false,
+  mapMode = 0, onCycleMap, onNewGame, onOpenShop, onOpenInventory,
+  canShop = false, isInWater = false,
 }: Props) {
   const envInfo  = currentType ? TILE_ENV_TYPES[currentType] : null;
   const label    = envInfo?.label ?? "Unknown";
@@ -127,15 +118,15 @@ export function HUD3D({
             <span>{timeIcon(dayTime)} {hourLabel(dayTime)}</span>
           </div>
           <LevelBar level={level} tilesVisited={tilesVisited} />
-          <GearRow gear={gear} />
         </div>
 
         {/* Right column */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8, pointerEvents: "auto", alignItems: "flex-end" }}>
           <HomeArrow tileX={tileX} tileZ={tileZ} />
-          <button onClick={onShowMap} style={btnStyle("#1a3a5c")}>🗺 Map</button>
-          {canShop && <button onClick={onOpenShop} style={btnStyle("#3a2a0a")}>🛒 Shop</button>}
-          <button onClick={onNewGame} style={btnStyle("#3a1a1a")}>🐾 New Cat</button>
+          <button onClick={onCycleMap}      style={btnStyle(mapMode > 0 ? "#1a4a6c" : "#1a3a5c")}>{MAP_LABELS[mapMode]}  <span style={{ opacity: 0.5, fontSize: 10 }}>M</span></button>
+          <button onClick={onOpenInventory} style={btnStyle("#2a1a4a")}>🎒 Bag  <span style={{ opacity: 0.5, fontSize: 10 }}>Q</span></button>
+          {canShop && <button onClick={onOpenShop} style={btnStyle("#3a2a0a")}>🛒 Shop  <span style={{ opacity: 0.5, fontSize: 10 }}>B</span></button>}
+          <button onClick={onNewGame}       style={btnStyle("#3a1a1a")}>🐾 New Cat</button>
         </div>
       </div>
 
@@ -160,10 +151,9 @@ export function HUD3D({
         color: "rgba(255,255,255,0.7)", fontSize: 11, fontFamily: "'Nunito',sans-serif",
         lineHeight: 1.6, backdropFilter: "blur(4px)", pointerEvents: "none",
       }}>
-        W/↑ Forward  •  S/↓ Reverse<br />
-        A/← Turn left  •  D/→ Turn right<br />
-        SPACE Jump  •  SHIFT Run  •  CTRL Sneak<br />
-        H Hiss  •  E Attack  •  B Shop (market)
+        W/↑ Fwd · S/↓ Rev · A/← · D/→<br />
+        SPACE Jump · SHIFT Run · CTRL Sneak<br />
+        H Hiss · E Attack · B Shop · M Map · Q Bag
       </div>
     </div>
   );

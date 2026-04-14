@@ -17,7 +17,7 @@ const RESPAWN_Y       = 4;
 const IDLE_GROOM      = 5.5;
 const HISS_DURATION   = 1.4;
 const ATTACK_DURATION = 0.45;
-const SWIM_SURFACE    = 0.5;
+const SWIM_TARGET     = 0.88; // physics center y when swimming (visual y = SWIM_TARGET - 0.7 ≈ water plane 0.18)
 
 export interface AttackEvent {
   type: string;
@@ -74,9 +74,11 @@ export function Cat3D({
       return;
     }
 
-    // Swimming buoyancy
-    if (isInWater && level >= 5 && pos.y < SWIM_SURFACE + 1) {
-      rb.applyImpulse({ x: 0, y: 10 * delta, z: 0 }, true);
+    // Swimming buoyancy — hold cat at water surface (half-submerged)
+    if (isInWater && level >= 5) {
+      const diff = SWIM_TARGET - pos.y;
+      if (diff > 0.04) rb.applyImpulse({ x: 0, y: 24 * delta, z: 0 }, true);
+      else if (diff < -0.35) rb.applyImpulse({ x: 0, y: -10 * delta, z: 0 }, true);
     }
 
     const isMoving   = input.forward || input.backward;
@@ -167,7 +169,11 @@ export function Cat3D({
     }
 
     if (bodyAnimRef.current) {
-      if (isSneaking) {
+      if (isInWater && level >= 5) {
+        bodyAnimRef.current.rotation.x = THREE.MathUtils.lerp(bodyAnimRef.current.rotation.x, -0.22, 0.08);
+        bodyAnimRef.current.position.y = Math.sin(walkTime.current * 0.8) * 0.06;
+        bodyAnimRef.current.rotation.z = Math.sin(walkTime.current * 0.5) * 0.06;
+      } else if (isSneaking) {
         bodyAnimRef.current.rotation.x = 0.18;
         bodyAnimRef.current.position.y = 0;
         bodyAnimRef.current.rotation.z = Math.sin(walkTime.current * 0.5) * 0.03;

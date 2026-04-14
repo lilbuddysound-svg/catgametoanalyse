@@ -4,6 +4,8 @@ import { HUD3D } from "@/components/HUD3D";
 import { getLevel, LEVEL_THRESHOLDS } from "@/lib/levels";
 import { MobileControls } from "@/components/MobileControls";
 import { GeoMap } from "@/components/GeoMap";
+import { Minimap } from "@/components/Minimap";
+import { Inventory } from "@/components/Inventory";
 import { Shop, type ShopItem } from "@/components/Shop";
 import type { CurrencyType } from "@/components/Collectibles";
 import {
@@ -33,15 +35,13 @@ const ATTACK_TYPES = [
   { key: "wind",  label: "💨 Wind Mage",     desc: "Wind gust" },
 ] as const;
 
-interface SetupProps {
-  onStart: (name: string, custom: CatCustomization) => void;
-}
+interface SetupProps { onStart: (name: string, custom: CatCustomization) => void }
 
 function SetupScreen({ onStart }: SetupProps) {
   const saved = loadCustomization();
-  const [name, setName]         = useState("");
-  const [color, setColor]       = useState(saved?.furColor ?? "#d4956e");
-  const [attack, setAttack]     = useState<CatCustomization["attackType"]>(saved?.attackType ?? "paw");
+  const [name, setName]     = useState("");
+  const [color, setColor]   = useState(saved?.furColor ?? "#d4956e");
+  const [attack, setAttack] = useState<CatCustomization["attackType"]>(saved?.attackType ?? "paw");
 
   const handleBegin = () => {
     if (!name.trim()) return;
@@ -66,7 +66,6 @@ function SetupScreen({ onStart }: SetupProps) {
           Explore the real world. Every tile hides something different.
         </p>
 
-        {/* Name */}
         <input
           value={name} onChange={e => setName(e.target.value)} placeholder="Name your cat…"
           maxLength={20}
@@ -74,7 +73,6 @@ function SetupScreen({ onStart }: SetupProps) {
           onKeyDown={e => { if (e.key === "Enter") handleBegin(); }}
         />
 
-        {/* Fur colour */}
         <div style={{ marginBottom: 20, textAlign: "left" }}>
           <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginBottom: 8, fontWeight: 700 }}>FUR COLOUR</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -88,7 +86,6 @@ function SetupScreen({ onStart }: SetupProps) {
           </div>
         </div>
 
-        {/* Attack type */}
         <div style={{ marginBottom: 24, textAlign: "left" }}>
           <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12, marginBottom: 8, fontWeight: 700 }}>ATTACK STYLE</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -107,7 +104,6 @@ function SetupScreen({ onStart }: SetupProps) {
           </div>
         </div>
 
-        {/* Preview of cat */}
         <div style={{ width: 60, height: 60, background: color, borderRadius: "50%", margin: "0 auto 20px", border: "3px solid rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>🐾</div>
 
         <button
@@ -118,7 +114,7 @@ function SetupScreen({ onStart }: SetupProps) {
 
         <div style={{ marginTop: 16, color: "rgba(255,255,255,0.3)", fontSize: 11, lineHeight: 1.6 }}>
           W/A/S/D move  •  SPACE jump  •  SHIFT run  •  CTRL sneak<br />
-          H Hiss  •  E Attack  •  B Open shop (at markets)
+          H Hiss  •  E Attack  •  B Shop  •  M Map  •  Q Inventory
         </div>
       </div>
     </div>
@@ -166,20 +162,23 @@ function LevelUpBanner({ level, isTransformOffer, onTransform, onDismiss }: Leve
 }
 
 export default function App() {
-  const [catName, setCatName]         = useState<string | null>(() => loadCat()?.name ?? null);
-  const [custom, setCustom]           = useState<CatCustomization | null>(() => loadCustomization());
+  const [catName, setCatName]   = useState<string | null>(() => loadCat()?.name ?? null);
+  const [custom, setCustom]     = useState<CatCustomization | null>(() => loadCustomization());
   const [currentTile, setCurrentTile] = useState({ x: 0, z: 0 });
   const [currentType, setCurrentType] = useState<TileEnvType | null>(null);
   const [tilesVisited, setTilesVisited] = useState(() => Object.keys(loadTiles()).length || 1);
-  const [showMap, setShowMap]         = useState(false);
-  const [showShop, setShowShop]       = useState(false);
   const [visitedSnapshot, setVisitedSnapshot] = useState<Record<string, SavedTile>>({});
-  const [isTransformed, setIsTransformed] = useState(false);
-  const [dayTime, setDayTime]         = useState(8);
-  const [currency, setCurrency]       = useState<Currency>(() => loadCurrency());
-  const [gear, setGear]               = useState<GearSet>(() => loadGear());
 
-  const level = getLevel(tilesVisited);
+  // 0=hidden 1=full 2=minimap
+  const [mapMode, setMapMode]   = useState<0 | 1 | 2>(0);
+  const [showInventory, setShowInventory] = useState(false);
+  const [showShop, setShowShop] = useState(false);
+  const [isTransformed, setIsTransformed] = useState(false);
+  const [dayTime, setDayTime]   = useState(8);
+  const [currency, setCurrency] = useState<Currency>(() => loadCurrency());
+  const [gear, setGear]         = useState<GearSet>(() => loadGear());
+
+  const level        = getLevel(tilesVisited);
   const prevLevelRef = useRef(level);
   const [levelUpState, setLevelUpState] = useState<{ level: number; isTransformOffer: boolean } | null>(null);
 
@@ -190,19 +189,33 @@ export default function App() {
     }
   }, [level]);
 
+  const cycleMap = useCallback(() => {
+    setVisitedSnapshot(loadTiles());
+    setMapMode(m => ((m + 1) % 3) as 0 | 1 | 2);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.code === "KeyM") cycleMap();
+      if (e.code === "KeyQ") setShowInventory(v => !v);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cycleMap]);
+
   const handleStart = useCallback((name: string, c: CatCustomization) => {
     saveCat({ name }); saveCustomization(c);
     setCatName(name); setCustom(c);
   }, []);
 
-  const handleTileChange = useCallback(() => { setTilesVisited(prev => prev + 1); }, []);
+  const handleTileChange     = useCallback(() => setTilesVisited(p => p + 1), []);
   const handleGetCurrentTile = useCallback((tileX: number, tileZ: number) => {
     setCurrentTile({ x: tileX, z: tileZ });
     const saved = loadTiles()[`${tileX}:${tileZ}`];
     setCurrentType(saved?.type ?? tileTypeFromCoords(tileX, tileZ));
   }, []);
-  const handleShowMap = useCallback(() => { setVisitedSnapshot(loadTiles()); setShowMap(true); }, []);
-  const handleNewGame = useCallback(() => {
+  const handleNewGame     = useCallback(() => {
     if (window.confirm("Start a new cat? All progress will be lost.")) { clearAll(); window.location.reload(); }
   }, []);
   const handleTransform      = useCallback(() => { setIsTransformed(true); setLevelUpState(null); }, []);
@@ -246,6 +259,8 @@ export default function App() {
 
   if (!catName || !custom) return <SetupScreen onStart={handleStart} />;
 
+  const anyModalOpen = mapMode === 1 || showInventory || showShop;
+
   return (
     <>
       <World3D
@@ -266,13 +281,21 @@ export default function App() {
         currentType={currentType} tilesVisited={tilesVisited}
         level={level} dayTime={dayTime}
         currency={currency} gear={gear} attackType={custom.attackType}
-        onShowMap={handleShowMap} onNewGame={handleNewGame} onOpenShop={handleOpenShop}
+        mapMode={mapMode} onCycleMap={cycleMap}
+        onNewGame={handleNewGame} onOpenShop={handleOpenShop}
+        onOpenInventory={() => setShowInventory(v => !v)}
         canShop={canShop}
         isInWater={currentType === "RIVER" || currentType === "SEA"}
       />
-      <MobileControls />
-      {showMap && (
-        <GeoMap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} onClose={() => setShowMap(false)} />
+      {!anyModalOpen && <MobileControls />}
+      {mapMode === 2 && (
+        <Minimap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} />
+      )}
+      {mapMode === 1 && (
+        <GeoMap visitedTiles={visitedSnapshot} currentTileX={currentTile.x} currentTileZ={currentTile.z} onClose={cycleMap} />
+      )}
+      {showInventory && (
+        <Inventory currency={currency} gear={gear} onClose={() => setShowInventory(false)} />
       )}
       {showShop && (
         <Shop currency={currency} gear={gear} onBuy={handleBuy} onClose={() => setShowShop(false)} />
