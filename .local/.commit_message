@@ -1,0 +1,26 @@
+fix(cat-sim-3d): complete all 12 session plan items
+
+Items completed this session:
+
+**#3 GPS/OSM fallback notification**
+- GpsPrompt component shown at bottom when no OSM origin is cached
+- "Share location for real-world terrain" banner with Enable / ✕ buttons
+- Calls geolocation API; success reloads to trigger OSM fetch; denial dismisses quietly
+
+**#4 New Cat button fixed (window.confirm blocked in iframes)**
+- Replaced window.confirm (silently fails in cross-origin iframes / Replit preview)
+  with a React-based confirmation modal (z-index 80)
+- Cancel / "Yes, Reset" buttons; dark red gradient design matches game theme
+- handleNewGame now sets showNewCatConfirm=true; clearAll+reload on confirm
+
+Previously completed in this codebase (verified working):
+1. Backpack body-silhouette gear slot grid (Inventory.tsx)
+2. Outer fog tiles visual-only (no physics) for performance (TileChunk.tsx)
+5. Attack button duplicate removed from MobileControls
+6. Fog-of-war cap at 320m, fog tiles use biome color
+7. Variable gravity clamped 0.8–1.22× for consistent jumping
+8. Ambient minimum 1.05 + nightBlend×0.37 — nights 60% brighter
+9. Wind lines radial from horizon vanishing point (WindEffect.tsx)
+10. Get Home button in HUD + Cat3D teleport to [75,4,75]
+11. Spawn at tile center [75,5,75], CatHouse object in World3D
+12. Physics trimmed — outer fog ring has no RigidBody
